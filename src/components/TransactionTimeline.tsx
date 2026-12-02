@@ -1,3 +1,4 @@
+import { ClipboardCheck as ActionClipboardCheck, Pencil as ActionPencil } from "lucide-react"
 import { useState } from "react"
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -15,6 +16,7 @@ interface TransactionTimelineProps {
   members: GroupMember[]
   categories: Category[]
   groupReadOnly: boolean
+  onReview?: (transaction: Transaction) => void
   onEdit?: (transaction: Transaction) => void
   onDelete?: (transaction: Transaction) => void
 }
@@ -24,6 +26,7 @@ export function TransactionTimeline({
   members,
   categories,
   groupReadOnly,
+  onReview,
   onEdit,
   onDelete,
 }: TransactionTimelineProps) {
@@ -46,15 +49,15 @@ export function TransactionTimeline({
         return (
           <Card key={tx.id} size="sm">
             <CardContent className="py-4">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <button
                   type="button"
-                  className="flex flex-1 items-start gap-3 text-left"
+                  className="flex min-w-0 flex-1 basis-48 items-start gap-3 text-left"
                   onClick={() => setExpandedId(expanded ? null : tx.id)}
                 >
                   <span className="text-xl">{emoji}</span>
-                  <div>
-                    <p className="font-medium">{tx.title}</p>
+                  <div className="min-w-0 break-words">
+                    <p className="font-medium">{tx.title} {tx.needsSplitReview && <span className="text-amber-800 dark:text-amber-300">· Needs split review</span>}</p>
                     <p className="text-sm text-muted-foreground">
                       {formatDateTime(tx.transactionDateTime)} · Paid by{" "}
                       {getMemberDisplayName(members, tx.paidByMemberId)}
@@ -66,6 +69,7 @@ export function TransactionTimeline({
                   <Button
                     variant="ghost"
                     size="icon-sm"
+                    aria-label={expanded ? "Collapse transaction" : "Expand transaction"}
                     onClick={() => setExpandedId(expanded ? null : tx.id)}
                   >
                     {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
@@ -95,7 +99,6 @@ export function TransactionTimeline({
                   {(tx.type === "expense" || tx.type === "refund") && tx.splitData && (() => {
                     const shares = computeShares(tx, members)
                     const participants = members.filter((m) => {
-                      if (tx.splitData?.method === "equal_all") return m.isActive
                       return (shares[m.id] ?? 0) > 0
                     })
                     if (participants.length === 0) return null
@@ -143,15 +146,16 @@ export function TransactionTimeline({
                       {getMemberDisplayName(members, tx.settlementToMemberId ?? "")}
                     </p>
                   )}
-                  {!groupReadOnly && tx.type !== "settlement_payment" && (
+                  {tx.needsSplitReview && onReview && <Button size="sm" onClick={() => onReview(tx)}><ActionClipboardCheck /> Review shares</Button>}
+                  {!groupReadOnly && !tx.needsSplitReview && tx.type !== "settlement_payment" && (
                     <div className="flex gap-2 pt-2">
                       {onEdit && (
                         <Button variant="outline" size="sm" onClick={() => onEdit(tx)}>
-                          <Pencil className="size-3 mr-1" /> Edit
+                          <Pencil className="size-3 mr-1" /> <ActionPencil /> Edit
                         </Button>
                       )}
                       {onDelete && (
-                        <Button variant="outline" size="sm" onClick={() => setDeleteTarget(tx)}>
+                        <Button variant="destructive" size="sm" onClick={() => setDeleteTarget(tx)}>
                           <Trash2 className="size-3 mr-1 text-destructive" /> Delete
                         </Button>
                       )}
@@ -172,7 +176,7 @@ export function TransactionTimeline({
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={async () => {
-          if (deleteTarget && onDelete) onDelete(deleteTarget)
+          if (deleteTarget && onDelete) await onDelete(deleteTarget)
           setDeleteTarget(null)
         }}
       />

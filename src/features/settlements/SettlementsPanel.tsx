@@ -1,6 +1,8 @@
+import { Check as ActionCheck, Handshake as ActionHandshake, Undo2 as ActionUndo2, Wallet as ActionWallet } from "lucide-react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { StatusBadge } from "@/components/StatusBadge"
 import { Badge } from "@/components/ui/badge"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import type { GroupMember, Transaction } from "@/lib/db"
@@ -14,6 +16,9 @@ import {
 import { cancelSettlement, startSettlement } from "@/features/groups/groups.db"
 import { getSettlementHistory, markSettlementPaid } from "@/features/settlements/settlements.db"
 import { useState } from "react"
+import { FocusDialog } from "@/components/FocusDialog"
+import { Input } from "@/components/ui/input"
+import { parseINR } from "@/lib/money"
 
 interface SettlementsPanelProps {
   groupId: string
@@ -22,6 +27,9 @@ interface SettlementsPanelProps {
 }
 
 export function SettlementsPanel({ groupId, members, transactions }: SettlementsPanelProps) {
+  const [payment, setPayment] = useState<{ fromMemberId: string; toMemberId: string; amountPaise: number } | null>(null)
+  const [paymentAmount, setPaymentAmount] = useState("")
+  const [paymentError, setPaymentError] = useState("")
   const [confirmStart, setConfirmStart] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
 
@@ -43,15 +51,15 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
         {group.status === "active" && (
-          <Button onClick={() => setConfirmStart(true)}>Start Settlement</Button>
+          <Button disabled={transactions.some(t => t.needsSplitReview)} onClick={() => setConfirmStart(true)}><ActionHandshake /> Start settlement</Button>
         )}
         {group.status === "settlement_in_progress" && (
           <Button variant="outline" onClick={() => setConfirmCancel(true)}>
-            Cancel Settlement
+            <ActionUndo2 /> Cancel Settlement
           </Button>
         )}
         {group.status === "settled" && (
-          <Badge variant="outline">Group is settled and read-only</Badge>
+          <StatusBadge status="settled" />
         )}
       </div>
 
@@ -60,7 +68,9 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
           <CardTitle>Outstanding Settlements</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {settlementData.outstanding.length === 0 ? (
+          {transactions.some(t => t.needsSplitReview) ? (
+            <p className="text-sm text-destructive">Review the flagged expenses before using these balances.</p>
+          ) : settlementData.outstanding.length === 0 ? (
             <p className="text-sm text-muted-foreground">All settled up!</p>
           ) : (
             settlementData.outstanding.map((debt) => (
@@ -82,16 +92,9 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
                   {group.status === "settlement_in_progress" && (
                     <Button
                       size="sm"
-                      onClick={() =>
-                        markSettlementPaid({
-                          groupId,
-                          fromMemberId: debt.fromMemberId,
-                          toMemberId: debt.toMemberId,
-                          amountPaise: debt.amountPaise,
-                        })
-                      }
+                      onClick={() => { setPayment(debt); setPaymentAmount(String(debt.amountPaise / 100)); setPaymentError("") }}
                     >
-                      Mark Paid
+                      <ActionWallet /> Record payment
                     </Button>
                   )}
                 </div>
@@ -124,11 +127,19 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
         </CardContent>
       </Card>
 
+      <FocusDialog open={!!payment} onOpenChange={open => { if (!open) setPayment(null) }} title="Record payment">
+        <form className="space-y-4" onSubmit={async e => { e.preventDefault(); if (!payment) return; try { await markSettlementPaid({ groupId, fromMemberId: payment.fromMemberId, toMemberId: payment.toMemberId, amountPaise: parseINR(paymentAmount) }); setPayment(null) } catch (err) { setPaymentError(err instanceof Error ? err.message : "Could not record payment.") } }}>
+          <p className="text-sm text-muted-foreground">{payment && `${getMemberDisplayName(members, payment.fromMemberId)} pays ${getMemberDisplayName(members, payment.toMemberId)}. Remaining: ${formatINR(payment.amountPaise)}`}</p>
+          <label className="block text-sm font-semibold">Amount (₹)<Input inputMode="decimal" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} /></label>
+          {paymentError && <p role="alert" className="text-sm text-destructive">{paymentError}</p>}
+          <Button type="submit"><ActionCheck /> Save payment</Button>
+        </form>
+      </FocusDialog>
       <ConfirmationModal
         open={confirmStart}
         onOpenChange={setConfirmStart}
         title="Start settlement?"
-        description="This action will lock the group and prevent any future expense, refund, member, or group modifications. Settlement records remain allowed."
+        description="This action will lock the split and prevent any future expense, refund, member, or group modifications. Settlement records remain allowed."
         confirmLabel="Start Settlement"
         onConfirm={async () => {
           await startSettlement(groupId)
@@ -140,7 +151,7 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
         open={confirmCancel}
         onOpenChange={setConfirmCancel}
         title="Cancel settlement?"
-        description="Return the group to active state. This is only allowed if no settlement payments exist."
+        description="Return the split to active state. This is only allowed if no settlement payments exist."
         confirmLabel="Cancel Settlement"
         onConfirm={async () => {
           await cancelSettlement(groupId)
