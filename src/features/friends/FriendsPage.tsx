@@ -3,11 +3,12 @@ import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Archive, Edit2, Eye, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { StatusBadge } from "@/components/StatusBadge"
+import { FocusDialog } from "@/components/FocusDialog"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { getAccountId } from "@/lib/db"
 import { useAuthStore } from "@/stores/auth.store"
@@ -34,6 +35,9 @@ export function FriendsPage() {
   const accountId = getAccountId(user)
   const [showArchived, setShowArchived] = useState(false)
 
+  const [showAdd, setShowAdd] = useState(false)
+  const [adding, setAdding] = useState(false)
+
   // Add form state
   const [displayName, setDisplayName] = useState("")
   const [email, setEmail] = useState("")
@@ -55,6 +59,8 @@ export function FriendsPage() {
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault()
+    if (adding) return
+    setAdding(true)
     setAddError(null)
     try {
       await addFriend({ ownerAccountId: accountId, displayName, email, phone, notes })
@@ -62,9 +68,10 @@ export function FriendsPage() {
       setEmail("")
       setPhone("")
       setNotes("")
+      setShowAdd(false)
     } catch (err) {
       setAddError(err instanceof Error ? err.message : "Failed to add friend.")
-    }
+    } finally { setAdding(false) }
   }
 
   function startEdit(friend: Friend) {
@@ -103,38 +110,40 @@ export function FriendsPage() {
           <h1 className="text-2xl font-semibold">Friends</h1>
           <p className="text-muted-foreground">Global contact list for group members</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={() => setShowArchived((v) => !v)}>
           <ActionArchive /> {showArchived ? "Hide Archived" : "Show Archived"}
         </Button>
+        <Button onClick={() => { setDisplayName(""); setEmail(""); setPhone(""); setNotes(""); setAddError(null); setViewFriend(null); setEditState(null); setShowAdd(true) }}><ActionUserPlus />Add friend</Button>
+        </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Add Friend</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <FocusDialog open={showAdd} onOpenChange={open => { if (!adding) setShowAdd(open) }} title="Add friend">
+          <p className="mb-4 text-sm text-muted-foreground">Add a name and at least one contact method: email or phone.</p>
           <form onSubmit={handleAdd} className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Name</Label>
-              <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
+              <Label htmlFor="friend-displayName">Name</Label>
+              <Input id="friend-displayName" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
             </div>
             <div>
-              <Label>Email</Label>
-              <Input value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Label htmlFor="friend-email">Email</Label>
+              <Input id="friend-email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div>
-              <Label>Phone</Label>
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Label htmlFor="friend-phone">Phone</Label>
+              <Input id="friend-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
             <div className="sm:col-span-2">
-              <Label>Notes</Label>
-              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <Label htmlFor="friend-notes">Notes</Label>
+              <Textarea id="friend-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
             {addError && <p className="text-sm text-destructive sm:col-span-2">{addError}</p>}
-            <Button type="submit" className="sm:col-span-2 w-fit"><ActionUserPlus /> Add Friend</Button>
+            <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
+              <Button type="button" variant="outline" disabled={adding} onClick={() => setShowAdd(false)}><ActionX />Cancel</Button>
+              <Button type="submit" disabled={adding}><ActionUserPlus />{adding ? "Adding…" : "Add friend"}</Button>
+            </div>
           </form>
-        </CardContent>
-      </Card>
+      </FocusDialog>
 
       <div className="space-y-2">
         {(friends ?? []).map((friend) => (
@@ -196,11 +205,9 @@ export function FriendsPage() {
               </Card>
             )}
 
-            {/* Inline edit form */}
+            {/* Editing stays separate from the list and the add-friend draft. */}
             {editState?.id === friend.id && (
-              <Card size="sm" className="border-t-0 rounded-t-none bg-muted/40">
-                <CardContent className="py-4">
-                  <p className="font-semibold text-sm mb-3">Edit Friend</p>
+              <FocusDialog open={!!editState} onOpenChange={open => { if (!open) setEditState(null) }} title="Edit friend">
                   <form onSubmit={handleEditSave} className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <Label>Name</Label>
@@ -237,8 +244,7 @@ export function FriendsPage() {
                       <Button type="button" size="sm" variant="ghost" onClick={() => setEditState(null)}><ActionX /> Cancel</Button>
                     </div>
                   </form>
-                </CardContent>
-              </Card>
+              </FocusDialog>
             )}
           </div>
         ))}
