@@ -1,4 +1,5 @@
-import { db, type Group, type GroupMember } from "@/lib/db"
+import { computeNetBalances, simplifyDebts } from "@/lib/settlement"
+import { db, type Group, type GroupMember, type ProjectType } from "@/lib/db"
 import {
   assertGroupAllowsGroupMutations,
   assertGroupAllowsMemberMutations,
@@ -9,6 +10,7 @@ import { addFriend } from "@/features/friends/friends.db"
 
 export async function addGroup(input: {
   name: string
+  projectType?: ProjectType
   description?: string
   budgetPaise?: number
   createdByAccountId: string
@@ -16,6 +18,7 @@ export async function addGroup(input: {
   creatorEmail?: string
   creatorPhone?: string
 }): Promise<Group> {
+  if (!input.name.trim()) throw new Error("Split name is required.")
   const now = new Date().toISOString()
   const groupId = crypto.randomUUID()
 
@@ -23,6 +26,7 @@ export async function addGroup(input: {
     const group: Group = {
       id: groupId,
       name: input.name.trim(),
+      projectType: input.projectType ?? "other",
       description: input.description?.trim(),
       budgetPaise: input.budgetPaise,
       createdByAccountId: input.createdByAccountId,
@@ -49,9 +53,10 @@ export async function addGroup(input: {
 
 export async function updateGroup(
   id: string,
-  changes: Partial<Pick<Group, "name" | "description" | "budgetPaise">>
+  changes: Partial<Pick<Group, "name" | "description" | "budgetPaise" | "projectType">>
 ): Promise<void> {
   await assertGroupAllowsGroupMutations(id)
+  if (changes.name !== undefined && !changes.name.trim()) throw new Error("Split name is required.")
   await db.groups.update(id, { ...changes, updatedAt: new Date().toISOString() })
 }
 
@@ -138,6 +143,7 @@ export async function addGroupMember(input: {
   ownerAccountId?: string
 }): Promise<GroupMember> {
   await assertGroupAllowsMemberMutations(input.groupId)
+  if (!input.displayName.trim()) throw new Error("Enter a name.")
   const error = validateContact(input.email, input.phone)
   if (error && !input.linkedFriendId) {
     // Name-only members allowed without contact when not linking friend
@@ -234,14 +240,21 @@ export async function removeGroupMember(id: string): Promise<void> {
 }
 
 export async function startSettlement(groupId: string): Promise<void> {
+  await db.transaction("rw", db.groups, db.groupMembers, db.transactions, async () => {
   const group = await getGroupOrThrow(groupId)
   if (group.status !== "active") {
     throw new Error("Settlement can only be started on active groups.")
   }
+  if (await db.transactions.where("groupId").equals(groupId).filter(t => !!t.needsSplitReview).count()) throw new Error("Review older splits before starting settlement.")
+  const [members, transactions] = await Promise.all([getGroupMembers(groupId), db.transactions.where("groupId").equals(groupId).toArray()])
+  const settled = simplifyDebts(computeNetBalances(transactions, members)).length === 0
+  const now = new Date().toISOString()
   await db.groups.update(groupId, {
-    status: "settlement_in_progress",
-    settlementStartedAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    status: settled ? "settled" : "settlement_in_progress",
+    settledAt: settled ? now : undefined,
+    settlementStartedAt: now,
+    updatedAt: now,
+  })
   })
 }
 

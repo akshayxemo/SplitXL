@@ -18,8 +18,9 @@ export function formatINR(paise: number): string {
 }
 
 export function parseINR(input: string): number {
-  const cleaned = input.replace(/[^\d.-]/g, "")
-  const value = Number.parseFloat(cleaned)
+  const cleaned = input.trim().replace(/^₹\s*/, "").replace(/,/g, "")
+  if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return 0
+  const value = Number(cleaned)
   if (Number.isNaN(value) || value < 0) return 0
   return rupeesToPaise(value)
 }
