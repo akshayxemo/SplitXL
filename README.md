@@ -10,6 +10,13 @@ A modern, feature-rich expense tracker and group expense splitter built as a Pro
 
 <img width="1917" height="920" alt="Screenshot 2026-06-16 022019" src="https://github.com/user-attachments/assets/9a1a5c87-0301-48c5-9eec-0d47a359b97c" />
 
+## Contributor reference
+
+- [Architecture and data flows](docs/architecture.md): runtime layers, persistence, calculations, migrations, lifecycle, and verification.
+- [Agent and contributor guide](AGENTS.md): product conventions, data-safety rules, UI standards, and working practices.
+
+The interface calls shared expense spaces **Splits**. Internal `Group` names and `/groups` routes remain for compatibility.
+
 ## ✨ Features
 
 ### Personal Expense Tracking
@@ -139,13 +146,14 @@ The app uses IndexedDB with the following main entities:
 - **Transactions**: All group transactions (expenses, refunds, settlements)
 - **Settings**: App configuration and preferences
 
-The database supports schema migrations (currently at version 5) for seamless upgrades.
+The database supports schema migrations (currently at version 6) for seamless upgrades.
 
 ## 🔒 Privacy & Security
 
 - All data is stored locally on your device
-- No cloud sync or external data transmission
-- Device-based authentication
+- No cloud ledger synchronization; expense records are stored locally
+- Vercel Analytics is mounted by the app; see the architecture guide for the network boundary
+- Local guest/session identity; no server authentication
 - Export functionality for data backup
 
 ## 📊 Algorithms
@@ -156,7 +164,7 @@ SplitXL uses a greedy algorithm to minimize the number of settlement transaction
 1. Calculate net balances for all members
 2. Separate creditors (positive balance) and debtors (negative balance)
 3. Match largest debts with largest credits
-4. Generate minimal settlement transactions
+4. Generate simplified settlement suggestions (the greedy algorithm does not guarantee a global minimum)
 
 ### Split Methods
 - **Equal All**: Amount divided by active members with remainder distribution
