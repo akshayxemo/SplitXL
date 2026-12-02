@@ -1,3 +1,4 @@
+import { Pencil as ActionPencil, Plus as ActionPlus, Save as ActionSave, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Archive, Trash2 } from "lucide-react"
@@ -80,7 +81,7 @@ export function CategoriesPage() {
               </Select>
             </div>
             <div className="flex items-end">
-              <Button type="submit">Add</Button>
+              <Button type="submit"><ActionPlus /> Add</Button>
             </div>
             {error && <p className="text-sm text-destructive sm:col-span-4">{error}</p>}
           </form>
@@ -93,36 +94,36 @@ export function CategoriesPage() {
         ) : (
           categories.map((cat) => (
             <Card key={cat.id} size="sm">
-              <CardContent className="flex items-center justify-between py-4">
-                <div className="flex items-center gap-3">
-                  <span className="text-lg">{cat.emoji ?? "📁"}</span>
-                  <span className="font-medium">{formatCategoryLabel(cat)}</span>
-                  <Badge variant="outline">{cat.scope}</Badge>
+              <CardContent className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-4">
+                <div className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-3 break-words">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{formatCategoryLabel(cat)}</span><Badge variant="outline">{cat.scope}</Badge></div>
+                    {cat.scope === "global" && <p className="mt-1 text-xs text-muted-foreground">System category</p>}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1">
                   <Button
                     variant="ghost"
-                    size="icon-sm"
+                    size="sm"
                     onClick={() => handleEditOpen(cat.id, cat.name, cat.emoji ?? "📁")}
                   >
-                    Edit
+                    <ActionPencil /> Edit
                   </Button>
                   {cat.scope !== "global" ? (
                     <>
-                      <Button variant="ghost" size="icon-sm" onClick={() => archiveCategory(cat.id)}>
+                      <Button variant="ghost" size="icon-sm" aria-label="Archive category" onClick={() => archiveCategory(cat.id)}>
                         <Archive className="size-4" />
                       </Button>
                       <Button
-                        variant="ghost"
+                        variant="destructive"
                         size="icon-sm"
+                        aria-label="Delete category"
                         onClick={() => setDeleteId(cat.id)}
                       >
                         <Trash2 className="size-4 text-destructive" />
                       </Button>
                     </>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">System category — cannot be deleted</span>
-                  )}
+                  ) : null}
                 </div>
               </CardContent>
             </Card>
@@ -149,9 +150,9 @@ export function CategoriesPage() {
                   setEditId(null)
                 }}
               >
-                Save
+                <ActionSave /> Save
               </Button>
-              <Button variant="outline" onClick={() => setEditId(null)}>Cancel</Button>
+              <Button variant="outline" onClick={() => setEditId(null)}><ActionX /> Cancel</Button>
             </div>
           </CardContent>
         </Card>

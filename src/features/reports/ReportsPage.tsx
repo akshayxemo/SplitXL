@@ -70,7 +70,7 @@ export function ReportsPage() {
       getCategoryMap(),
     ])
 
-    const activeMembers = members.filter((m) => m.isActive)
+    const activeMembers = members
     const balances = computeNetBalances(transactions, activeMembers)
     const outstanding = simplifyDebts(balances)
 
@@ -144,12 +144,12 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1 basis-48">
           <h1 className="text-2xl font-semibold">Reports</h1>
           <p className="text-muted-foreground">Generate and export spending reports</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={handlePrint}>
             <Printer className="size-4" />
             Print
