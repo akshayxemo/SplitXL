@@ -152,3 +152,71 @@
   input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 1.125rem; height: 1.125rem; }
   ::selection { background: oklch(0.75 0.14 280 / 0.35); }
 }
+
+/* Home atmosphere: bounded gradient layers animate transforms only. */
+.home-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+  --ambient-opacity: 0.6;
+}
+.home-backdrop__glow {
+  position: absolute;
+  width: min(72vw, 850px);
+  aspect-ratio: 1;
+  opacity: var(--ambient-opacity);
+  animation: home-glow-drift 24s ease-in-out infinite alternate;
+}
+.home-backdrop__glow--violet {
+  top: -280px;
+  right: -180px;
+  background: radial-gradient(ellipse, oklch(0.76 0.14 285 / 0.45), transparent 68%);
+}
+.home-backdrop__glow--mint {
+  top: 150px;
+  left: -260px;
+  background: radial-gradient(ellipse, oklch(0.83 0.12 170 / 0.3), transparent 68%);
+  animation-delay: -12s;
+  animation-duration: 30s;
+}
+.home-backdrop__glow--peach {
+  top: 290px;
+  right: -200px;
+  background: radial-gradient(ellipse, oklch(0.84 0.1 60 / 0.3), transparent 68%);
+  animation-delay: -6s;
+  animation-duration: 27s;
+}
+.home-backdrop__dots {
+  position: absolute;
+  inset: 0;
+  height: 780px;
+  background-image: radial-gradient(var(--primary) 0.7px, transparent 0.7px);
+  background-size: 28px 28px;
+  opacity: 0.1;
+  mask-image: radial-gradient(ellipse at 70% 20%, black, transparent 65%);
+}
+.home-backdrop--subtle {
+  --ambient-opacity: 0.35;
+  inset: -1rem;
+  mask-image: linear-gradient(transparent, black 12%, black 75%, transparent), linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+  mask-composite: intersect;
+}
+.home-backdrop--subtle .home-backdrop__dots { opacity: 0.06; }
+.dark .home-backdrop { --ambient-opacity: 0.4; }
+.dark .home-backdrop--subtle { --ambient-opacity: 0.25; }
+@keyframes home-glow-drift {
+  from { transform: translate3d(-3%, -2%, 0) scale(0.95); }
+  to { transform: translate3d(13%, 10%, 0) scale(1.12); }
+}
+@media (max-width: 640px) {
+  .home-backdrop__glow { width: 600px; }
+  .home-backdrop__glow--violet { top: -220px; right: -300px; }
+  .home-backdrop__glow--mint { top: 250px; left: -400px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-backdrop__glow { animation: none; }
+}
+@media print { .home-backdrop { display: none; } }
