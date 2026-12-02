@@ -137,7 +137,7 @@ export function ExpensesPage() {
           <h1 className="text-2xl font-semibold">Personal Expenses</h1>
           <p className="text-muted-foreground">Total: {formatINR(total)}</p>
         </div>
-        <Button onClick={() => { setShowForm(true); setEditId(null); setForm(emptyForm) }}>
+        <Button onClick={() => { setShowForm(true); setEditId(null); setForm(emptyForm); setTransactionDateTime(new Date().toISOString()); setError(null) }}>
           <ActionPlus /> Add Expense
         </Button>
       </div>
@@ -251,6 +251,12 @@ export function ExpensesPage() {
                 <Button type="button" variant="outline" onClick={() => setShowForm(false)}><ActionX /> Cancel</Button>
               </div>
             </form>
+      <DateTimePickerModal
+        open={showDateTimePicker}
+        onOpenChange={setShowDateTimePicker}
+        value={transactionDateTime}
+        onChange={setTransactionDateTime}
+      />
         </FocusDialog>
       )}
 
@@ -298,12 +304,7 @@ export function ExpensesPage() {
         }}
       />
 
-      <DateTimePickerModal
-        open={showDateTimePicker}
-        onOpenChange={setShowDateTimePicker}
-        value={transactionDateTime}
-        onChange={setTransactionDateTime}
-      />
+
     </div>
   )
 }

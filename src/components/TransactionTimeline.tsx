@@ -1,4 +1,4 @@
-import { ClipboardCheck as ActionClipboardCheck, Pencil as ActionPencil } from "lucide-react"
+import { ClipboardCheck as ActionClipboardCheck } from "lucide-react"
 import { useState } from "react"
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -151,7 +151,7 @@ export function TransactionTimeline({
                     <div className="flex gap-2 pt-2">
                       {onEdit && (
                         <Button variant="outline" size="sm" onClick={() => onEdit(tx)}>
-                          <Pencil className="size-3 mr-1" /> <ActionPencil /> Edit
+                          <Pencil className="size-4" /> Edit
                         </Button>
                       )}
                       {onDelete && (
