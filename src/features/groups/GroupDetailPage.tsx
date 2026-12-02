@@ -247,6 +247,7 @@ export function GroupDetailPage() {
           {!locked && group.status !== "archived" && (
             <Button
               onClick={() => {
+                setError(null)
                 setShowExpenseForm(true)
                 setEditingTxId(null)
                 setExpenseForm({
@@ -385,6 +386,14 @@ export function GroupDetailPage() {
                     <Button type="button" variant="outline" onClick={() => setShowExpenseForm(false)}><ActionX /> Cancel</Button>
                   </div>
                 </form>
+      <DateTimePickerModal
+        open={showDateTimePicker}
+        onOpenChange={setShowDateTimePicker}
+        value={expenseForm.transactionDateTime}
+        onChange={(iso) =>
+          setExpenseForm({ ...expenseForm, transactionDateTime: iso })
+        }
+      />
             </FocusDialog>
           )}
 
@@ -395,6 +404,7 @@ export function GroupDetailPage() {
             groupReadOnly={locked || group.status === "archived" || group.status === "settled"}
             onReview={(tx) => { setReviewTx(tx); setReviewPayer(data.members.some(m => m.id === tx.paidByMemberId) ? tx.paidByMemberId : ""); setReviewShares({}); setReviewError(""); setHistoricalName("") }}
             onEdit={(tx) => {
+              setError(null)
               setEditingTxId(tx.id)
               setShowExpenseForm(true)
               setExpenseForm({
@@ -643,14 +653,7 @@ export function GroupDetailPage() {
         </form>}
       </FocusDialog>
 
-      <DateTimePickerModal
-        open={showDateTimePicker}
-        onOpenChange={setShowDateTimePicker}
-        value={expenseForm.transactionDateTime}
-        onChange={(iso) =>
-          setExpenseForm({ ...expenseForm, transactionDateTime: iso })
-        }
-      />
+
 
       {/* Remove member confirmation modal */}
       <ConfirmationModal

@@ -1,5 +1,5 @@
-import { Check as ActionCheck } from "lucide-react"
-import { useState } from "react"
+import { Check as ActionCheck, X } from "lucide-react"
+import { useId, useState } from "react"
 import { format } from "date-fns"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label"
 import {
   AlertDialog,
   AlertDialogCancel,
+  AlertDialogDescription,
   AlertDialogContent,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -28,38 +29,47 @@ export function DateTimePickerModal({
   onChange,
   title = "Select date & time",
 }: DateTimePickerModalProps) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      {open && <DateTimeDraft value={value} title={title} onChange={onChange} onOpenChange={onOpenChange} />}
+    </AlertDialog>
+  )
+}
+
+function DateTimeDraft({ value, title, onChange, onOpenChange }: Omit<DateTimePickerModalProps, "open">) {
   const initial = value ? new Date(value) : new Date()
   const [date, setDate] = useState(format(initial, "yyyy-MM-dd"))
   const [time, setTime] = useState(format(initial, "HH:mm"))
+  const [error, setError] = useState("")
+  const dateId = useId()
+  const timeId = useId()
 
   function handleApply() {
-    const iso = new Date(`${date}T${time}:00`).toISOString()
-    onChange(iso)
+    const selected = new Date(`${date}T${time}:00`)
+    if (!date || !time || Number.isNaN(selected.getTime())) {
+      setError("Choose a valid date and time.")
+      return
+    }
+    onChange(selected.toISOString())
     onOpenChange(false)
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-        </AlertDialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label>Date</Label>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div>
-            <Label>Time</Label>
-            <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-          </div>
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button onClick={handleApply}><ActionCheck /> Apply</Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>Choose when this expense happened. Apply updates the date; save the expense separately.</AlertDialogDescription>
+      </AlertDialogHeader>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><Label htmlFor={dateId}>Date</Label><Input id={dateId} type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+        <div><Label htmlFor={timeId}>Time</Label><Input id={timeId} type="time" value={time} onChange={e => setTime(e.target.value)} /></div>
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <AlertDialogFooter>
+        <AlertDialogCancel type="button"><X />Cancel</AlertDialogCancel>
+        <Button type="button" onClick={handleApply}><ActionCheck />Apply</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
   )
 }
 
