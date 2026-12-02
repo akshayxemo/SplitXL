@@ -61,7 +61,7 @@ export function InsightsPage() {
     const groupId = selectedGroupId || groups.find((g) => g.status !== "archived")?.id
     let groupInsights = null
     if (groupId) {
-      const groupMembers = members.filter((m) => m.groupId === groupId && m.isActive)
+      const groupMembers = members.filter((m) => m.groupId === groupId)
       const transactions = allTransactions.filter((t) => t.groupId === groupId)
       const expenseTx = transactions.filter((t) => t.type === "expense")
 

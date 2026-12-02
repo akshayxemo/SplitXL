@@ -1,3 +1,4 @@
+import { ArrowLeft as ActionArrowLeft, ArrowRight as ActionArrowRight, Download as ActionDownload, Trash2 as ActionTrash2, Upload as ActionUpload, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Sun, Moon, Monitor } from "lucide-react"
@@ -183,21 +184,21 @@ export function LoginPage() {
               }}
               disabled={isDeleting}
             >
-              Cancel
+              <ActionX /> Cancel
             </Button>
             <Button
               variant="secondary"
               onClick={handleExportAndDelete}
               disabled={isDeleting}
             >
-              {isDeleting ? "Exporting…" : "Export & Delete"}
+              <ActionDownload /> {isDeleting ? "Exporting…" : "Export & Delete"}
             </Button>
             <Button
               variant="destructive"
               onClick={handleDeleteOnly}
               disabled={isDeleting}
             >
-              {isDeleting ? "Deleting…" : "Delete Without Export"}
+              <ActionTrash2 /> {isDeleting ? "Deleting…" : "Delete Without Export"}
             </Button>
           </CardContent>
         </Card>
@@ -223,21 +224,21 @@ export function LoginPage() {
               <p className="text-xs text-destructive">{importError}</p>
             )}
             <Button className="w-full" onClick={handleContinue}>
-              Continue as {lastAccount.displayName}
+              <ActionArrowRight /> Continue as {lastAccount.displayName}
             </Button>
             <Button
               variant="outline"
               className="w-full"
               onClick={() => setShowNewForm(true)}
             >
-              Create New Account
+              <ActionUserPlus /> Create New Account
             </Button>
             <Button
               variant="outline"
               className="w-full"
               onClick={() => importInputRef.current?.click()}
             >
-              Import Account Data
+              <ActionUpload /> Import Account Data
             </Button>
             <Button
               variant="ghost"
@@ -247,7 +248,7 @@ export function LoginPage() {
                 setForgetError(null);
               }}
             >
-              Forget This Account
+              <ActionTrash2 /> Forget This Account
             </Button>
             {/* Hidden file input for import */}
             <input
@@ -297,7 +298,7 @@ export function LoginPage() {
               )}
             </div>
             <Button type="submit" className="w-full">
-              Continue
+              <ActionArrowRight /> Continue
             </Button>
             {lastAccount && (
               <Button
@@ -309,7 +310,7 @@ export function LoginPage() {
                   setNameError(null);
                 }}
               >
-                Back
+                <ActionArrowLeft /> Back
               </Button>
             )}
           </form>

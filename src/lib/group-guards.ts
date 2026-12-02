@@ -17,17 +17,17 @@ export function isGroupLocked(group: Group): boolean {
 
 export async function getGroupOrThrow(groupId: string): Promise<Group> {
   const group = await db.groups.get(groupId)
-  if (!group) throw new GroupMutationError("Group not found.")
+  if (!group) throw new GroupMutationError("Split not found.")
   return group
 }
 
 export async function assertGroupAllowsExpenseMutations(groupId: string): Promise<Group> {
   const group = await getGroupOrThrow(groupId)
   if (isGroupLocked(group)) {
-    throw new GroupMutationError("Group is locked during settlement. Expenses cannot be modified.")
+    throw new GroupMutationError("Split is locked during settlement. Expenses cannot be modified.")
   }
   if (group.status === "archived") {
-    throw new GroupMutationError("Archived groups are read-only.")
+    throw new GroupMutationError("Archived splits are read-only.")
   }
   return group
 }
@@ -35,10 +35,10 @@ export async function assertGroupAllowsExpenseMutations(groupId: string): Promis
 export async function assertGroupAllowsMemberMutations(groupId: string): Promise<Group> {
   const group = await getGroupOrThrow(groupId)
   if (isGroupLocked(group)) {
-    throw new GroupMutationError("Group is locked during settlement. Members cannot be modified.")
+    throw new GroupMutationError("Split is locked during settlement. Members cannot be modified.")
   }
   if (group.status === "archived") {
-    throw new GroupMutationError("Archived groups are read-only.")
+    throw new GroupMutationError("Archived splits are read-only.")
   }
   return group
 }
@@ -46,7 +46,7 @@ export async function assertGroupAllowsMemberMutations(groupId: string): Promise
 export async function assertGroupAllowsGroupMutations(groupId: string): Promise<Group> {
   const group = await getGroupOrThrow(groupId)
   if (isGroupLocked(group)) {
-    throw new GroupMutationError("Group is locked during settlement and cannot be modified.")
+    throw new GroupMutationError("Split is locked during settlement and cannot be modified.")
   }
   return group
 }
@@ -56,7 +56,7 @@ export function statusLabel(status: GroupStatus): string {
     case "active":
       return "Active"
     case "settlement_in_progress":
-      return "Settlement In Progress"
+      return "Settling up"
     case "settled":
       return "Settled"
     case "archived":

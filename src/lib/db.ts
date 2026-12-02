@@ -1,7 +1,8 @@
 import Dexie, { type EntityTable } from "dexie"
+import { freezeLegacyTransaction } from "@/lib/settlement"
 
-export const SCHEMA_VERSION = 5
-export const EXPORT_VERSION = 2
+export const SCHEMA_VERSION = 6
+export const EXPORT_VERSION = 3
 
 export interface AuthUser {
   accountId: string
@@ -65,9 +66,12 @@ export interface PersonalExpense {
 
 export type GroupStatus = "active" | "settlement_in_progress" | "settled" | "archived"
 
+export type ProjectType = "travel" | "dining" | "party" | "other"
+
 export interface Group {
   id: string
   name: string
+  projectType?: ProjectType
   description?: string
   budgetPaise?: number
   createdByAccountId: string
@@ -111,6 +115,8 @@ export interface Transaction {
   paidByMemberId: string
   splitMethod?: SplitMethod
   splitData?: SplitData
+  allocatedShares?: Record<string, number>
+  needsSplitReview?: boolean
   refundOfTransactionId?: string
   settlementFromMemberId?: string
   settlementToMemberId?: string
@@ -268,6 +274,13 @@ class AppDatabase extends Dexie {
         const { migrateV5 } = await import("@/lib/migrations/v5-datetime-settings")
         await migrateV5(tx)
       })
+
+    this.version(6).stores({}).upgrade(async (tx) => {
+      const members = await tx.table("groupMembers").toArray() as GroupMember[]
+      await tx.table("transactions").toCollection().modify((transaction: Transaction) => {
+        Object.assign(transaction, freezeLegacyTransaction(transaction, members.filter(m => m.groupId === transaction.groupId)))
+      })
+    })
   }
 }
 

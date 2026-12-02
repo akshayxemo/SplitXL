@@ -1,20 +1,23 @@
+import { CalendarDays as ActionCalendarDays, Check as ActionCheck, Eye as ActionEye, Pencil as ActionPencil, Plus as ActionPlus, Save as ActionSave, UserMinus as ActionUserMinus, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useParams, Link } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Progress } from "@/components/ui/progress"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/StatusBadge"
+import { FocusDialog } from "@/components/FocusDialog"
+import { computeShares, validateSplitData } from "@/lib/settlement"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { DateTimePickerModal, formatDateTime } from "@/components/DateTimePickerModal"
 import { TransactionTimeline } from "@/components/TransactionTimeline"
-import { db, getAccountId, type SplitData } from "@/lib/db"
-import { isGroupLocked, statusLabel } from "@/lib/group-guards"
+import { db, getAccountId, type SplitData, type Transaction } from "@/lib/db"
+import { isGroupLocked } from "@/lib/group-guards"
 import { budgetUtilization, formatINR, parseINR } from "@/lib/money"
 import { useAuthStore } from "@/stores/auth.store"
 import { formatCategoryLabel, getCategoriesForUser } from "@/features/categories/categories.db"
@@ -30,7 +33,7 @@ import {
   updateGroupMember,
 } from "@/features/groups/groups.db"
 import { getFriends } from "@/features/friends/friends.db"
-import { getGroupTransactions } from "@/features/transactions/transactions.db"
+import { getGroupTransactions, reviewTransactionAllocation, addHistoricalMemberForReview } from "@/features/transactions/transactions.db"
 import { SettlementsPanel } from "@/features/settlements/SettlementsPanel"
 
 type SplitMode = SplitData["method"]
@@ -42,6 +45,12 @@ export function GroupDetailPage() {
   const accountId = getAccountId(user)
   const [tab, setTab] = useState<"expenses" | "members" | "settlements">("expenses")
   const [showExpenseForm, setShowExpenseForm] = useState(false)
+  const [showMemberForm, setShowMemberForm] = useState(false)
+  const [reviewTx, setReviewTx] = useState<Transaction | null>(null)
+  const [reviewPayer, setReviewPayer] = useState("")
+  const [reviewShares, setReviewShares] = useState<Record<string, string>>({})
+  const [reviewError, setReviewError] = useState("")
+  const [historicalName, setHistoricalName] = useState("")
   const [showDateTimePicker, setShowDateTimePicker] = useState(false)
   const [memberMode, setMemberMode] = useState<MemberAddMode>("new")
   const [memberName, setMemberName] = useState("")
@@ -93,7 +102,7 @@ export function GroupDetailPage() {
   const friends = useLiveQuery(() => getFriends(accountId), [accountId])
 
   if (!groupId || !data) return <p className="text-muted-foreground">Loading...</p>
-  if (!data.group) return <p className="text-destructive">Group not found.</p>
+  if (!data.group) return <p className="text-destructive">Split not found.</p>
 
   const { group } = data
   const activeMembers = data.members.filter((m) => m.isActive)
@@ -109,14 +118,14 @@ export function GroupDetailPage() {
       case "manual": {
         const shares: Record<string, number> = {}
         for (const [mid, val] of Object.entries(expenseForm.manualShares)) {
-          shares[mid] = parseINR(val)
+          shares[mid] = val.trim() === "" ? 0 : /^\d+(?:\.\d{1,2})?$/.test(val.trim()) ? parseINR(val) : Number.NaN
         }
         return { method: "manual", shares }
       }
       case "percentage": {
         const shares: Record<string, number> = {}
         for (const [mid, val] of Object.entries(expenseForm.percentageShares)) {
-          shares[mid] = Number.parseFloat(val) || 0
+          shares[mid] = val.trim() === "" ? 0 : Number(val)
         }
         return { method: "percentage", shares }
       }
@@ -128,8 +137,8 @@ export function GroupDetailPage() {
     setError(null)
     const amountPaise = parseINR(expenseForm.amount)
     const paidByMemberId = expenseForm.paidByMemberId || creatorMember?.id || activeMembers[0]?.id
-    if (!expenseForm.title.trim() || amountPaise <= 0 || !expenseForm.categoryId || !paidByMemberId) {
-      setError("Fill in title, amount, category, and payer.")
+    if (!expenseForm.title.trim() || amountPaise <= 0 || !paidByMemberId) {
+      setError("Fill in a description, amount, and payer.")
       return
     }
     try {
@@ -137,7 +146,7 @@ export function GroupDetailPage() {
         groupId: groupId!,
         title: expenseForm.title,
         amountPaise,
-        categoryId: expenseForm.categoryId,
+        categoryId: expenseForm.categoryId || undefined,
         transactionDateTime: expenseForm.transactionDateTime,
         notes: expenseForm.notes,
         paidByMemberId,
@@ -177,6 +186,7 @@ export function GroupDetailPage() {
       setMemberEmail("")
       setMemberPhone("")
       setSelectedFriendId("")
+      setShowMemberForm(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add member.")
     }
@@ -184,15 +194,15 @@ export function GroupDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Link to="/groups" className="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted">
+      <div className="flex items-start gap-3">
+        <Link to="/groups" aria-label="Back to splits" className="inline-flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-muted">
           <ArrowLeft className="size-4" />
         </Link>
-        <div>
+        <div className="min-w-0 flex-1 break-words">
           <h1 className="text-2xl font-semibold">{group.name}</h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {group.description && <p className="text-muted-foreground">{group.description}</p>}
-            <Badge variant="outline">{statusLabel(group.status)}</Badge>
+            <StatusBadge status={group.status} />
           </div>
         </div>
       </div>
@@ -230,7 +240,7 @@ export function GroupDetailPage() {
         ))}
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {data.transactions.some(t => t.needsSplitReview) && <p role="alert" className="rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">Some older expenses need their shares reviewed. Expand each flagged expense and select “Review shares” before relying on these balances.</p>}
 
       {tab === "expenses" && (
         <div className="space-y-4">
@@ -245,39 +255,20 @@ export function GroupDetailPage() {
                 })
               }}
             >
-              Add Group Expense
+              <ActionPlus /> Add expense
             </Button>
           )}
 
           {showExpenseForm && (
-            <Card>
-              <CardHeader>
-                <CardTitle>{editingTxId ? "Edit Expense" : "New Expense"}</CardTitle>
-              </CardHeader>
-              <CardContent>
+            <FocusDialog open={showExpenseForm} onOpenChange={setShowExpenseForm} title={editingTxId ? "Edit expense" : "Add an expense"}>
                 <form onSubmit={handleAddExpense} className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <Label>Title</Label>
-                    <Input value={expenseForm.title} onChange={(e) => setExpenseForm({ ...expenseForm, title: e.target.value })} />
+                    <Label>Description</Label>
+                    <Input placeholder="e.g. Dinner" value={expenseForm.title} onChange={(e) => setExpenseForm({ ...expenseForm, title: e.target.value })} />
                   </div>
                   <div>
                     <Label>Amount (₹)</Label>
-                    <Input value={expenseForm.amount} onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })} />
-                  </div>
-                  <div>
-                    <Label>Category</Label>
-                    <Select value={expenseForm.categoryId} onChange={(e) => setExpenseForm({ ...expenseForm, categoryId: e.target.value })}>
-                      <option value="">Select...</option>
-                      {(categories ?? []).map((c) => (
-                        <option key={c.id} value={c.id}>{formatCategoryLabel(c)}</option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div>
-                    <Label>Date & Time</Label>
-                    <Button type="button" variant="outline" className="w-full justify-start" onClick={() => setShowDateTimePicker(true)}>
-                      {formatDateTime(expenseForm.transactionDateTime)}
-                    </Button>
+                    <Input inputMode="decimal" placeholder="0.00" value={expenseForm.amount} onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })} />
                   </div>
                   <div>
                     <Label>Paid By</Label>
@@ -361,24 +352,48 @@ export function GroupDetailPage() {
                       ))}
                     </div>
                   )}
+                  <div>
+                    <Label>Category (optional)</Label>
+                    <Select value={expenseForm.categoryId} onChange={(e) => setExpenseForm({ ...expenseForm, categoryId: e.target.value })}>
+                      <option value="">Select...</option>
+                      {(categories ?? []).map((c) => (
+                        <option key={c.id} value={c.id}>{formatCategoryLabel(c)}</option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Date & Time</Label>
+                    <Button type="button" variant="outline" className="w-full justify-start" onClick={() => setShowDateTimePicker(true)}>
+                      <ActionCalendarDays /> {formatDateTime(expenseForm.transactionDateTime)}
+                    </Button>
+                  </div>
                   <div className="sm:col-span-2">
-                    <Label>Notes</Label>
+                    <Label>Notes (optional)</Label>
                     <Textarea value={expenseForm.notes} onChange={(e) => setExpenseForm({ ...expenseForm, notes: e.target.value })} />
                   </div>
+                  {(() => {
+                    const amount = parseINR(expenseForm.amount)
+                    const split = buildSplitData()
+                    const issue = validateSplitData(amount, split, activeMembers.map(m => m.id))
+                    if (issue) return <p className="text-sm text-muted-foreground sm:col-span-2">{expenseForm.amount ? issue : "Enter an amount to preview everyone’s share."}</p>
+                    const shares = computeShares({ type: "expense", amountPaise: amount, splitData: split } as import("@/lib/db").Transaction, activeMembers)
+                    return <div className="rounded-xl bg-muted p-4 sm:col-span-2"><p className="mb-2 text-sm font-bold">Each person’s share</p>{activeMembers.filter(m => shares[m.id] > 0).map(m => <div className="flex justify-between text-sm" key={m.id}><span>{m.displayName}</span><strong>{formatINR(shares[m.id])}</strong></div>)}</div>
+                  })()}
+                  {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
                   <div className="flex gap-2 sm:col-span-2">
-                    <Button type="submit">Save</Button>
-                    <Button type="button" variant="outline" onClick={() => setShowExpenseForm(false)}>Cancel</Button>
+                    <Button type="submit"><ActionSave /> Save</Button>
+                    <Button type="button" variant="outline" onClick={() => setShowExpenseForm(false)}><ActionX /> Cancel</Button>
                   </div>
                 </form>
-              </CardContent>
-            </Card>
+            </FocusDialog>
           )}
 
           <TransactionTimeline
             transactions={data.transactions}
-            members={activeMembers}
+            members={data.members}
             categories={categories ?? []}
             groupReadOnly={locked || group.status === "archived" || group.status === "settled"}
+            onReview={(tx) => { setReviewTx(tx); setReviewPayer(data.members.some(m => m.id === tx.paidByMemberId) ? tx.paidByMemberId : ""); setReviewShares({}); setReviewError(""); setHistoricalName("") }}
             onEdit={(tx) => {
               setEditingTxId(tx.id)
               setShowExpenseForm(true)
@@ -408,9 +423,8 @@ export function GroupDetailPage() {
 
       {tab === "members" && (
         <div className="space-y-4">
-          {!locked && group.status !== "archived" && (
-            <Card>
-              <CardContent className="pt-6">
+          {!locked && group.status !== "archived" && <Button onClick={() => { setError(null); setShowMemberForm(true) }}><ActionUserPlus /> Add person</Button>}
+          <FocusDialog open={showMemberForm} onOpenChange={setShowMemberForm} title="Add a person">
                 <form onSubmit={handleAddMember} className="space-y-3">
                   <div className="flex flex-wrap gap-2">
                     {(["friend", "new", "save_friend"] as const).map((mode) => (
@@ -461,24 +475,23 @@ export function GroupDetailPage() {
                       </div>
                     </>
                   )}
-                  <Button type="submit">Add Member</Button>
+                  {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                  <Button type="submit"><ActionUserPlus /> Add person</Button>
                 </form>
-              </CardContent>
-            </Card>
-          )}
+          </FocusDialog>
           {activeMembers.map((m) => {
             const linkedFriend = friends?.find((f) => f.id === m.linkedFriendId)
             return (
               <Card key={m.id} size="sm">
                 <CardContent className="py-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                    <div className="min-w-0 flex-1 basis-36 break-words">
                       <span className="font-medium">{m.displayName}</span>
                       {(m.email || m.phone) && (
                         <p className="text-xs text-muted-foreground">{[m.email, m.phone].filter(Boolean).join(" · ")}</p>
                       )}
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -487,7 +500,7 @@ export function GroupDetailPage() {
                           setEditMemberId(null)
                         }}
                       >
-                        {viewMemberId === m.id ? "Hide" : "View"}
+                        <ActionEye /> {viewMemberId === m.id ? "Hide" : "View"}
                       </Button>
                       {!locked && group.status !== "archived" && (
                         <Button
@@ -502,7 +515,7 @@ export function GroupDetailPage() {
                             setViewMemberId(null)
                           }}
                         >
-                          Edit
+                          <ActionPencil /> Edit
                         </Button>
                       )}
                       {m.linkedAccountId !== accountId && !locked && group.status !== "archived" && (
@@ -511,7 +524,7 @@ export function GroupDetailPage() {
                           size="sm"
                           onClick={() => setRemoveMemberId(m.id)}
                         >
-                          Remove
+                          <ActionUserMinus /> Remove
                         </Button>
                       )}
                     </div>
@@ -594,8 +607,8 @@ export function GroupDetailPage() {
                       </div>
                       {editMemberError && <p className="text-sm text-destructive">{editMemberError}</p>}
                       <div className="flex gap-2">
-                        <Button type="submit" size="sm">Save</Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setEditMemberId(null)}>Cancel</Button>
+                        <Button type="submit" size="sm"><ActionSave /> Save</Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setEditMemberId(null)}><ActionX /> Cancel</Button>
                       </div>
                     </form>
                   )}
@@ -607,8 +620,28 @@ export function GroupDetailPage() {
       )}
 
       {tab === "settlements" && (
-        <SettlementsPanel groupId={groupId} members={activeMembers} transactions={data.transactions} />
+        <SettlementsPanel groupId={groupId} members={data.members} transactions={data.transactions} />
       )}
+
+      <FocusDialog open={!!reviewTx} onOpenChange={open => { if (!open) setReviewTx(null) }} title="Review expense shares">
+        {reviewTx && <form className="space-y-4" onSubmit={async e => {
+          e.preventDefault()
+          const shares = Object.fromEntries(data.members.map(m => {
+            const value = (reviewShares[m.id] ?? "").trim()
+            return [m.id, value === "" ? 0 : /^\d+(?:\.\d{1,2})?$/.test(value) ? parseINR(value) : Number.NaN]
+          }))
+          try { await reviewTransactionAllocation(reviewTx.id, reviewPayer, shares); setReviewTx(null) }
+          catch (err) { setReviewError(err instanceof Error ? err.message : "Could not save shares.") }
+        }}>
+          <p className="text-sm text-muted-foreground">{reviewTx.title} · {formatINR(reviewTx.amountPaise)}. Enter the original amount each person owed, including people who have since left. The amounts must add up to the expense total.</p>
+          <p className="text-sm text-muted-foreground">This may change balances. A settled split with a remaining balance will return to settlement; an archived split stays archived until restored.</p>
+          <label className="block text-sm font-medium">Paid by<Select value={reviewPayer} onChange={e => setReviewPayer(e.target.value)}><option value="">Choose a person</option>{data.members.map(m => <option value={m.id} key={m.id}>{m.displayName}{m.isActive ? "" : " (former member)"}</option>)}</Select></label>
+          {data.members.map(m => <label key={m.id} className="block text-sm font-medium">{m.displayName}{m.isActive ? "" : " (former member)"} · share (₹)<Input inputMode="decimal" value={reviewShares[m.id] ?? ""} onChange={e => setReviewShares({ ...reviewShares, [m.id]: e.target.value })} /></label>)}
+          <div className="rounded-xl bg-muted p-3"><label className="block text-sm font-medium">Missing a person?<Input value={historicalName} onChange={e => setHistoricalName(e.target.value)} placeholder="Person’s name" /></label><Button type="button" variant="outline" className="mt-2" onClick={async () => { try { await addHistoricalMemberForReview(groupId, historicalName); setHistoricalName(""); setReviewError("") } catch (err) { setReviewError(err instanceof Error ? err.message : "Could not add person.") } }}><ActionUserPlus /> Add former member</Button><p className="mt-2 text-xs text-muted-foreground">Added for historical records only.</p></div>
+          {reviewError && <p role="alert" className="text-sm text-destructive">{reviewError}</p>}
+          <Button type="submit"><ActionCheck /> Save reviewed shares</Button>
+        </form>}
+      </FocusDialog>
 
       <DateTimePickerModal
         open={showDateTimePicker}
@@ -624,7 +657,7 @@ export function GroupDetailPage() {
         open={!!removeMemberId}
         onOpenChange={(open) => !open && setRemoveMemberId(null)}
         title="Remove member?"
-        description="This will remove the member from the group. Their expenses will remain."
+        description="This will remove the member from the split. Their expenses will remain."
         confirmLabel="Remove"
         variant="destructive"
         onConfirm={async () => {

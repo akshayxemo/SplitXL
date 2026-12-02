@@ -1,0 +1,136 @@
+# SplitXL architecture
+
+This document describes the implementation on the UI/reliability branch as of 2026-12-02. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
+
+## System overview
+
+SplitXL is a browser-only React and TypeScript single-page application built with Vite. The shared expense space is called a **split** in the interface. Internally it remains a `Group` for storage and route compatibility. Travel, dining, party, and other are visual split types, not separate calculation workflows.
+
+The app has no application backend or cloud ledger synchronization. Dexie manages IndexedDB on the current browser origin. Zustand persists local session identity and theme preferences in localStorage. A production service worker caches the application assets. `@vercel/analytics/react` is mounted by the app: local financial storage should not be described as a guarantee of zero external requests.
+
+```mermaid
+flowchart TD
+  UI[React screens and shared components] --> Queries[Dexie queries and useLiveQuery]
+  UI --> Mutations[Feature mutation helpers]
+  Mutations --> Rules[Validation, lifecycle guards, allocation engine]
+  Mutations --> DB[(IndexedDB: splitxl_db)]
+  Queries --> DB
+  DB --> Queries
+  Session[Zustand: local session and UI preferences] --> UI
+  Backup[JSON backup and import] --> DB
+  DB --> Backup
+  Cache[Workbox application cache] --> UI
+```
+
+### Main layers
+
+| Location | Responsibility |
+| --- | --- |
+| `src/main.tsx`, `src/app/App.tsx` | React bootstrap, database seeding, account synchronization, theme application, analytics |
+| `src/app/routes.tsx`, `AppLayout.tsx` | Lazy route loading, local-session guards, desktop sidebar, mobile bottom bar and More sheet |
+| `src/features/*` | Feature screens, queries, mutation APIs, PDF documents, feature tests |
+| `src/lib/db.ts`, `migrations/` | Domain types, database versions, upgrade registrations and migration helpers |
+| `src/lib/settlement.ts`, `money.ts` | Share allocation, balance math, debt matching, INR parsing/formatting |
+| `src/lib/group-guards.ts`, `settlement-lifecycle.ts` | Mutation restrictions and completion detection |
+| `src/lib/export-import.ts`, `db-integrity.ts` | Backup validation, compatibility transforms, integrity checks, snapshots and rollback |
+| `src/components/ui`, `src/components` | Controls, dialogs, menus, status presentation, transaction timeline |
+| `src/stores` | Persisted local session and theme; transient UI store fields |
+
+`@/` resolves to `src/`. Existing Dexie and Zustand notes are available in [dexie-guide.md](dexie-guide.md) and [zustand-guide.md](zustand-guide.md); inspect current code before applying older examples.
+
+## Navigation and interaction
+
+| Route | Purpose |
+| --- | --- |
+| `/`, `/login` | Public introduction and local guest/session entry |
+| `/dashboard` | Current user's balances, shared activity, split shortcuts, personal spending summary |
+| `/groups`, `/groups/:id` | Splits list and expense/member/settlement workflows |
+| `/expenses` | Personal expense tracking with draft filters in a focused dialog |
+| `/friends`, `/categories` | Reusable contacts and expense categories |
+| `/reports`, `/insights` | PDF/print reporting and additional analytical views |
+| `/settings` | Profile, appearance, backup/import, clearly marked destructive account controls |
+
+Authenticated routes require a local `AuthUser` in the Zustand store. This is session gating, not server authentication or a security boundary between people sharing a browser. `generateDeviceId` derives a local identifier from browser characteristics; it is not a credential.
+
+On mobile, Home, Splits, Personal, Settings, and More share the bottom navigation. More opens the secondary links and logout in a sheet. Desktop shows the primary and secondary links in a sidebar.
+
+The UI uses Tailwind v4 tokens in `src/index.css`, Base UI buttons/inputs, and Radix dialogs/popovers. `FocusDialog` provides desktop dialogs and mobile sheets. `ConfirmationModal` waits for asynchronous actions, prevents repeat clicks while pending, and displays errors without dismissing the dialog. `ActionMenu` groups card management actions; `StatusBadge` centralizes lifecycle chip colors. Lucide supplies action icons.
+
+## Persistence and the financial model
+
+The current database is `splitxl_db`, with **schema version 6** and **export version 3**. Check the constants in `src/lib/db.ts` when changing these values.
+
+| Entity | Key relationships and role |
+| --- | --- |
+| `Account` | Local identity referenced by owned personal data and linked members |
+| `Friend` | Contact owned by an account; can be linked to members in several splits |
+| `Category` | Global, personal, or split-specific categorization |
+| `PersonalExpense` | Owned expense with integer paise, category, date, optional notes |
+| `Group` | Split name, optional `projectType`, budget, creator and lifecycle status |
+| `GroupMember` | Split-local person; optional linked account/friend, soft removal through `isActive` |
+| `Transaction` | Expense, refund, or settlement payment associated with a split |
+| `AppSettings`, `AppMeta` | Stored settings records and database/export metadata |
+
+Legacy `groupExpenses` and `settlements` stores remain for migration compatibility. Current ledger writes use `transactions`. Theme selection currently comes from `ui_prefs` in localStorage; the existence of settings records does not make them the runtime theme source. `auth_user` stores the current and last local account.
+
+### Expense and balance flow
+
+1. A screen collects description, amount, payer, and split choice. Optional date/category/notes remain available.
+2. Feature helpers validate the amount, payer, selected members, and allocation method; normal new-entry participants are active members.
+3. New or edited expenses/refunds persist both the split instructions (`splitData`) and the resolved integer-paise `allocatedShares`.
+4. Live queries refresh the UI after writes. `computeShares` prefers the saved allocation over recalculating from today's membership.
+5. `computeNetBalances` includes historical members. Positive balance means the person is owed money; negative means they owe money. A refund reverses the corresponding expense-style balance effect. A recorded payment credits the sender's net balance and debits the receiver's.
+6. `simplifyDebts` matches the largest debtors and creditors to suggest payments. It is a greedy simplification, not a guarantee of the globally smallest possible number of payments.
+
+Equal splits distribute remainder paise in member order. New percentage splits use floor allocation plus largest fractional remainders. Exact shares must sum to the amount; percentage inputs must sum to 100 within the validation tolerance. Currency helpers format INR and parse up to two decimal places. `parseINR` returns zero for malformed input, so callers must still validate.
+
+Spending totals and balances are different concepts. `sumGroupExpenses` and `sumExpenseTransactions` currently total expense records only; refunds and payments are not subtracted by these helpers. Check the intended meaning before using a total in a new chart or report. Settlement progress is a separate summary based on pre-payment debt and recorded payment totals; outstanding balances come from the full ledger.
+
+### Lifecycle and historical review
+
+| State | Normal behavior |
+| --- | --- |
+| `active` | Ordinary expenses and member changes allowed; settlement may start |
+| `settlement_in_progress` | Ordinary split/expense/member mutations locked; payment recording allowed |
+| `settled` | Ordinary mutations locked; settlement complete |
+| `archived` | Hidden from normal lists; ordinary expense/member changes blocked; can be restored |
+
+Starting settlement checks review flags. If no debt remains, it immediately marks the split settled. Payments are validated and written atomically, cannot exceed the suggested remaining balance, and trigger completion detection. Cancelling settlement is allowed only before any payment records exist. Archiving or deleting during settlement is blocked. Restoring an archived split sets it active.
+
+Version 6 freezes legacy allocations that can be reconciled using available membership. It preserves the older percentage rounding behavior for those legacy records rather than silently changing their present allocations. It cannot reconstruct membership that was never recorded. Irreconcilable records receive `needsSplitReview` and block settlement/payment recording until corrected.
+
+`reviewTransactionAllocation` is the narrow exception to ordinary edit locks: it changes only a flagged expense/refund's payer and exact allocation while retaining its amount, identity, metadata, and payment history. It allows former members. Missing historical people can be added inactive via `addHistoricalMemberForReview` while a review is pending. A zero-value legacy record can be reconciled with zero shares.
+
+After the last review, a previously settled split with a remaining balance returns to settlement. Archived splits remain archived until explicitly restored. Review does not generally unlock arbitrary editing or erase existing payments.
+
+## Migrations, import/export, and offline operation
+
+Database upgrades are registered in the Dexie constructor. Versions 2–5 use helpers in `src/lib/migrations/`; version 6 performs allocation freezing from `db.ts`. The v6 allocation helper is statically imported to keep upgrade work inside the IndexedDB transaction. Initial metadata/category seeding and account synchronization also check and write inside transactions to tolerate repeated initialization.
+
+JSON export includes the local database collections and account metadata; it is a full backup, not an account-only privacy boundary. The importer parses with Zod, normalizes legacy formats, supports replace/merge, freezes older allocations, validates references, and restores a prior database snapshot on failure. Keep both replace and merge paths in sync with new persistent fields. Personal CSV and generated PDF reports are separate outputs, not full restoration formats.
+
+VitePWA generates an auto-updating Workbox service worker for production. It precaches bundled JS, CSS, fonts, images, and HTML, with `index.html` as the navigation fallback except `/api`. Offline use requires an initial successful load and completed caching. The cache serves app assets; IndexedDB stores the records. Data is tied to the exact origin (scheme, hostname, and port); localhost preview, localhost development, and deployment do not share it. Browser storage removal or eviction can lose data, so backups matter.
+
+## Verification and maintenance
+
+```sh
+npm ci                 # when dependencies need installation
+npm run dev            # local development
+npm run build          # TypeScript checks + production assets/PWA
+npm test               # Vitest suite
+npm run lint           # ESLint
+npm run preview        # serve the production build
+```
+
+Vitest uses jsdom and fake IndexedDB through `src/test/setup.ts`. Regression coverage includes allocation math, actual v5-to-v6 upgrading, backup round trips, historical review, simultaneous payment attempts, settlement completion, and feature validation. Test the behavior affected by changes instead of asserting Tailwind class strings.
+
+For UI or workflow changes, verify:
+
+- Narrow mobile (including 320px), tablet, and desktop layouts; long titles, contact details, amounts, and action menus.
+- Light/dark/system appearance, input focus, icon-only labels, dialog Escape behavior, and keyboard navigation.
+- Split creation, member entry, all split modes, share preview, editing, partial/final payments, archive/restore, and flagged review with former members.
+- Personal filter Apply, Cancel, Reset, and clear behavior; filters should not occupy the default page.
+- Backup preview and invalid input handling using disposable data; do not replace a real user's database during testing.
+- Offline production reload and a saved write that survives another reload with the origin unavailable after caching.
+
+A passing unit suite is not evidence of browser/offline verification. Record which checks were actually performed. PDF bundle-size and outdated Browserslist-data warnings may appear during build; assess separately from build failure. There is no deployment or CI workflow defined in this repository; do not assume a local commit publishes the app.

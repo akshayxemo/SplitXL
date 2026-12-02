@@ -1,3 +1,4 @@
+import { Check as ActionCheck } from "lucide-react"
 import { useState } from "react"
 import { format } from "date-fns"
 import { Button } from "@/components/ui/button"
@@ -55,18 +56,20 @@ export function DateTimePickerModal({
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button onClick={handleApply}>Apply</Button>
+          <Button onClick={handleApply}><ActionCheck /> Apply</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function formatDateTime(iso: string): string {
   const d = new Date(iso)
   return `${format(d, "MMM d, yyyy")} · ${format(d, "h:mm a")}`
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function isoToDateString(iso: string): string {
   return format(new Date(iso), "yyyy-MM-dd")
 }

@@ -1,0 +1,71 @@
+# Working on SplitXL
+
+This guide applies to the repository. It is intended for AI agents and human contributors. Read [the architecture](docs/architecture.md) before changing storage, calculations, or settlement behavior. Use the code as the source of truth when documentation and implementation differ; update both when changing behavior.
+
+## Product direction
+
+- Use **Splits** for shared expense spaces in user-facing text. The persisted `Group` model, `groups` tables, `/groups` routes, and `projectType` field are compatibility names; do not rename them as a cosmetic cleanup.
+- Keep shared splitting central. Personal expenses, friends, categories, reports, and backups remain available.
+- Preserve offline operation, existing local records, JSON backup/import, CSV export, and PDF reports.
+- The app records settlement payments; it does not transfer money or synchronize accounts across devices.
+
+## Getting started
+
+Use the existing npm toolchain and lockfile. Run commands from the repository root:
+
+```sh
+npm ci
+npm run dev
+npm run build
+npm test
+npm run lint
+```
+
+Install dependencies only when needed. `npm run build` type-checks and creates the production PWA in `dist/`. Use `npm run preview` for production/offline testing. See the architecture guide for the browser verification checklist.
+
+## Implementation map
+
+- `src/app/`: app initialization, route guards, desktop sidebar, mobile bottom navigation.
+- `src/features/*/`: feature screens and their `*.db.ts` mutation/query helpers.
+- `src/lib/db.ts`: persistent types, Dexie schemas, upgrade registrations, schema/export version constants.
+- `src/lib/settlement.ts`: pure share allocation, balance calculation, validation, and debt simplification.
+- `src/lib/export-import.ts` and `db-integrity.ts`: backup parsing, compatibility, integrity checks, and rollback snapshots.
+- `src/components/`: shared dialogs, action menus, status chips, and transaction timeline; `ui/` contains control primitives.
+- `src/index.css`: design tokens and shared light/dark styles. Zustand stores hold session/preferences, not the transaction ledger.
+
+## Data and calculation rules
+
+- Store INR amounts as integer paise. Use the shared money helpers; validate input before saving. `parseINR` returns zero for malformed input, so parsing alone is not validation.
+- New and edited expenses/refunds must store `allocatedShares`. Their sum must equal the transaction amount. Membership changes must not redistribute historical expenses.
+- Include former members when calculating or displaying historical balances and reports. Use active members for ordinary new expense entry.
+- Refunds reverse expense balance effects. Settlement payments change balances without becoming spending.
+- Keep payment validation and its write in one Dexie transaction; simultaneous submissions must not overpay a balance.
+- Enforce lifecycle rules in the data helpers, not only through disabled buttons. Do not unlock ordinary editing to repair a flagged record.
+- Use `reviewTransactionAllocation` for flagged historical allocations. It supports former members and preserves payment history. `addHistoricalMemberForReview` creates an inactive historical participant only while a review is pending.
+- Never clear review flags or invent missing shares to make an import pass. Preserve uncertainty and show a review state.
+
+## Database and backup changes
+
+- Add a new Dexie version for persistent upgrades; do not rewrite already-shipped upgrades. Keep schema and export compatibility explicit.
+- Update backup Zod schemas, normalization, import paths, and tests whenever adding persisted fields. Test older backups as well as current round trips.
+- Keep upgrade work inside its IndexedDB transaction. Version 6 statically imports its allocation helper because an asynchronous module load can outlive the upgrade transaction. Avoid network calls and other unrelated asynchronous work inside upgrades.
+- Never clear real browser storage to test a migration. Use fake IndexedDB tests or a disposable browser profile/origin. Exports may contain the whole local database, not just the selected account.
+
+## UI conventions
+
+- Reuse `Button`, `Input`, `Select`, `Textarea`, `FocusDialog`, `ConfirmationModal`, `ActionMenu`, and `StatusBadge`.
+- Keep form controls comfortably sized (shared inputs are 48px high), show labels, and use Lucide icons beside action labels. Give icon-only actions accessible names.
+- Use green bordered active status chips, amber for settling, blue for settled, and neutral for archived. Destructive actions use red treatment and an explicit confirmation.
+- Keep split-card management actions in their overflow menu. Do not crowd the title with multiple inline action buttons.
+- Mobile navigation uses the bottom bar, including **More** for secondary destinations. Desktop uses the sidebar.
+- Personal expense filters stay behind the compact Filters control. Date modes show only relevant fields; Apply commits the draft and Cancel discards it.
+- Check narrow screens, long names, keyboard focus, light and dark themes, and safe-area spacing. Avoid fixed widths that make titles or action groups overflow.
+
+## Verification and handoff
+
+- Run build, lint, and the existing suite for functional changes. Add meaningful regression coverage for changed financial, migration, import, or lifecycle behavior.
+- For UI-only changes, use build/lint and focused browser checks; do not add tests that merely duplicate styling classes.
+- Use production preview for service-worker/offline checks. Test a reload and a persisted write with the origin unavailable after caching; a dev-server screenshot is not an offline test.
+- Inspect `git status` before working. Preserve unrelated changes. Do not reset, clean, overwrite user data, or change dependencies without a task reason.
+- Keep commits focused. Do not push, publish, or deploy unless requested. Report changes, actual checks, and remaining limitations without claiming unperformed tests.
+- Update this guide or the architecture document when changing the corresponding contracts. Do not store credentials, personal backups, or machine-specific paths in documentation.

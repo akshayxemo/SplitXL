@@ -5,6 +5,7 @@ export function computeShares(
   transaction: Transaction,
   members: GroupMember[]
 ): Record<string, number> {
+  if (transaction.allocatedShares) return { ...transaction.allocatedShares }
   const activeMembers = members.filter((m) => m.isActive)
   const shares: Record<string, number> = {}
 
@@ -47,24 +48,49 @@ export function computeShares(
       break
     }
     case "percentage": {
-      const entries = Object.entries(splitData.shares)
-      let allocated = 0
-      for (let i = 0; i < entries.length; i++) {
-        const [memberId, pct] = entries[i]
-        if (!(memberId in shares)) continue
-        if (i === entries.length - 1) {
-          shares[memberId] = amountPaise - allocated
-        } else {
-          const share = Math.round((amountPaise * pct) / 100)
-          shares[memberId] = share
-          allocated += share
-        }
+      const entries = Object.entries(splitData.shares).filter(([id]) => id in shares)
+      const portions = entries.map(([id, pct]) => ({ id, raw: amountPaise * pct / 100 }))
+      for (const part of portions) shares[part.id] = Math.floor(part.raw)
+      let remainder = amountPaise - portions.reduce((sum, part) => sum + shares[part.id], 0)
+      portions.sort((a, b) => (b.raw % 1) - (a.raw % 1))
+      for (const part of portions) {
+        if (remainder <= 0) break
+        shares[part.id]++
+        remainder--
       }
       break
     }
   }
 
   return shares
+}
+
+/** Freeze only allocations that can be reconciled using the currently available membership. */
+export function freezeLegacyTransaction(transaction: Transaction, members: GroupMember[]): Transaction {
+  if (transaction.type === "settlement_payment") return transaction
+  if (transaction.allocatedShares) {
+    const memberIds = new Set(members.map(m => m.id))
+    const values = Object.entries(transaction.allocatedShares)
+    const valid = values.length > 0 && values.every(([id, value]) => memberIds.has(id) && Number.isSafeInteger(value) && value >= 0) && sumPaise(values.map(([, value]) => value)) === transaction.amountPaise
+    return valid ? transaction : { ...transaction, needsSplitReview: true }
+  }
+  const activeIds = members.filter(m => m.isActive).map(m => m.id)
+  if (!members.some(m => m.id === transaction.paidByMemberId) || !transaction.splitData || validateSplitData(transaction.amountPaise, transaction.splitData, activeIds)) {
+    return { ...transaction, needsSplitReview: true }
+  }
+  const shares = computeShares(transaction, members)
+  if (transaction.splitData.method === "percentage") {
+    let allocated = 0
+    const entries = Object.entries(transaction.splitData.shares)
+    for (let i = 0; i < entries.length; i++) {
+      const [id, percentage] = entries[i]
+      const share = i === entries.length - 1 ? transaction.amountPaise - allocated : Math.round(transaction.amountPaise * percentage / 100)
+      shares[id] = share
+      allocated += share
+    }
+  }
+  if (Object.values(shares).some(value => value < 0) || sumPaise(Object.values(shares)) !== transaction.amountPaise) return { ...transaction, needsSplitReview: true }
+  return { ...transaction, allocatedShares: shares, needsSplitReview: false }
 }
 
 function applyTransactionToBalances(
@@ -100,7 +126,7 @@ export function computeNetBalances(
 ): Record<string, number> {
   const balances: Record<string, number> = {}
 
-  for (const member of members.filter((m) => m.isActive)) {
+  for (const member of members) {
     balances[member.id] = 0
   }
 
@@ -152,33 +178,23 @@ export function validateSplitData(
   splitData: SplitData,
   memberIds: string[]
 ): string | null {
-  switch (splitData.method) {
-    case "equal_all":
-    case "equal_selected":
-      if (splitData.method === "equal_selected" && splitData.memberIds.length === 0) {
-        return "Select at least one member."
-      }
-      return null
-    case "manual": {
-      const total = sumPaise(Object.values(splitData.shares))
-      if (total !== amountPaise) {
-        return `Manual shares must sum to ${amountPaise / 100} (got ${total / 100}).`
-      }
-      for (const id of Object.keys(splitData.shares)) {
-        if (!memberIds.includes(id)) return "Invalid member in manual split."
-      }
-      return null
-    }
-    case "percentage": {
-      const total = Object.values(splitData.shares).reduce((s, v) => s + v, 0)
-      if (Math.abs(total - 100) > 0.01) {
-        return "Percentages must sum to 100%."
-      }
-      return null
-    }
-    default:
-      return null
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) return "Enter a valid positive amount."
+  if (!memberIds.length) return "Add at least one participant."
+  if (splitData.method === "equal_all") return null
+  if (splitData.method === "equal_selected") {
+    if (!splitData.memberIds.length) return "Select at least one participant."
+    if (new Set(splitData.memberIds).size !== splitData.memberIds.length || splitData.memberIds.some(id => !memberIds.includes(id))) return "Select valid participants."
+    return null
   }
+  const entries = Object.entries(splitData.shares)
+  if (!entries.length || entries.some(([id, value]) => !memberIds.includes(id) || !Number.isFinite(value) || value < 0)) return "Enter valid shares for split participants."
+  if (splitData.method === "manual") {
+    if (entries.some(([, value]) => !Number.isSafeInteger(value))) return "Amounts must be in whole paise."
+    if (sumPaise(entries.map(([, value]) => value)) !== amountPaise) return `Exact amounts must add up to ${amountPaise / 100}.`
+  } else {
+    if (entries.some(([, value]) => value > 100) || Math.abs(entries.reduce((sum, [, value]) => sum + value, 0) - 100) > 0.000001) return "Percentages must add up to 100%."
+  }
+  return null
 }
 
 export interface SettlementProgress {

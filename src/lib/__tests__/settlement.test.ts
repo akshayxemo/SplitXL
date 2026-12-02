@@ -163,3 +163,32 @@ describe("settlement engine", () => {
     expect(balances.m2).toBe(0)
   })
 })
+
+describe("stable split allocations", () => {
+  const members: GroupMember[] = ["a", "b", "c"].map(id => ({ id, groupId: "g", displayName: id, isActive: true, createdAt: "2024", updatedAt: "2024" }))
+  const expense: Transaction = { id: "t", groupId: "g", type: "expense", title: "Lunch", amountPaise: 101, paidByMemberId: "a", splitData: { method: "equal_all" }, transactionDateTime: "2024", createdAt: "2024", updatedAt: "2024" }
+  it("keeps historical shares when people join or leave", async () => {
+    const { freezeLegacyTransaction, computeShares } = await import("@/lib/settlement")
+    const frozen = freezeLegacyTransaction(expense, members.slice(0, 2))
+    const changed = [{ ...members[0], isActive: false }, members[1], members[2]]
+    expect(computeShares(frozen, changed)).toEqual({ a: 51, b: 50 })
+    expect(computeNetBalances([frozen], changed)).toEqual({ a: 50, b: -50, c: 0 })
+  })
+  it("conserves paise for uneven percentages and rejects invalid inputs", async () => {
+    const { computeShares, validateSplitData } = await import("@/lib/settlement")
+    const splitData = { method: "percentage" as const, shares: { a: 33.33, b: 33.33, c: 33.34 } }
+    const shares = computeShares({ ...expense, splitData }, members)
+    expect(Object.values(shares).reduce((a,b) => a+b,0)).toBe(101)
+    expect(validateSplitData(101, { method: "equal_selected", memberIds: ["missing"] }, ["a", "b"])).not.toBeNull()
+    expect(validateSplitData(101, { method: "manual", shares: { a: -1, b: 102 } }, ["a", "b"])).not.toBeNull()
+    expect(validateSplitData(101, { method: "percentage", shares: { a: 100, missing: 0 } }, ["a", "b"])).not.toBeNull()
+  })
+  it("flags irreconcilable legacy splits and accounts for partial payments and refunds", async () => {
+    const { freezeLegacyTransaction } = await import("@/lib/settlement")
+    expect(freezeLegacyTransaction({ ...expense, splitData: { method: "equal_selected", memberIds: ["missing"] } }, members).needsSplitReview).toBe(true)
+    const frozen = freezeLegacyTransaction(expense, members.slice(0,2))
+    const refund: Transaction = { ...frozen, id: "r", type: "refund", amountPaise: 21, allocatedShares: { a: 11, b: 10 } }
+    const payment: Transaction = { ...expense, id: "p", type: "settlement_payment", amountPaise: 15, paidByMemberId: "b", settlementFromMemberId: "b", settlementToMemberId: "a" }
+    expect(computeNetBalances([frozen, refund, payment], members.slice(0,2))).toEqual({ a: 25, b: -25 })
+  })
+})

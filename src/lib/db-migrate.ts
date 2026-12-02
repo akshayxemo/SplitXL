@@ -14,40 +14,27 @@ const DEFAULT_CATEGORIES: Omit<Category, "id" | "createdAt" | "updatedAt">[] = [
 ]
 
 export async function initializeDatabase(): Promise<void> {
-  const meta = await db.appMeta.get("meta")
-
-  if (!meta) {
-    const now = new Date().toISOString()
-    await db.transaction("rw", db.appMeta, db.categories, async () => {
+  await db.transaction("rw", db.appMeta, db.categories, async () => {
+    const meta = await db.appMeta.get("meta")
+    if (!meta) {
+      const now = new Date().toISOString()
       await db.appMeta.add({ id: "meta", schemaVersion: SCHEMA_VERSION })
-      await db.categories.bulkAdd(
-        DEFAULT_CATEGORIES.map((cat) => ({
-          ...cat,
-          id: crypto.randomUUID(),
-          createdAt: now,
-          updatedAt: now,
-        }))
-      )
-    })
-  } else if (meta.schemaVersion !== SCHEMA_VERSION) {
-    await db.appMeta.update("meta", { schemaVersion: SCHEMA_VERSION })
-  }
+      await db.categories.bulkAdd(DEFAULT_CATEGORIES.map(cat => ({ ...cat, id: crypto.randomUUID(), createdAt: now, updatedAt: now })))
+    } else if (meta.schemaVersion !== SCHEMA_VERSION) {
+      await db.appMeta.update("meta", { schemaVersion: SCHEMA_VERSION })
+    }
+  })
 }
 
 export async function syncAuthAccount(accountId: string, displayName: string): Promise<void> {
-  const existing = await db.accounts.get(accountId)
-  const now = new Date().toISOString()
-  if (!existing) {
-    await db.transaction("rw", db.accounts, db.settings, async () => {
-      await db.accounts.add({
-        id: accountId,
-        displayName,
-        createdAt: now,
-        updatedAt: now,
-      })
+  await db.transaction("rw", db.accounts, db.settings, async () => {
+    const existing = await db.accounts.get(accountId)
+    const now = new Date().toISOString()
+    if (!existing) {
+      await db.accounts.add({ id: accountId, displayName, createdAt: now, updatedAt: now })
       await db.settings.put({ id: accountId, updatedAt: now })
-    })
-  } else if (existing.displayName !== displayName) {
-    await db.accounts.update(accountId, { displayName, updatedAt: now })
-  }
+    } else if (existing.displayName !== displayName) {
+      await db.accounts.update(accountId, { displayName, updatedAt: now })
+    }
+  })
 }

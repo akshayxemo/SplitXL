@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { freezeLegacyTransaction } from "@/lib/settlement"
 import {
   db,
   EXPORT_VERSION,
@@ -46,6 +47,7 @@ const personalExpenseSchema = z.object({
 const groupSchema = z.object({
   id: z.string(),
   name: z.string(),
+  projectType: z.enum(["travel", "dining", "party", "other"]).optional(),
   description: z.string().optional(),
   budgetPaise: z.number().int().nonnegative().optional(),
   createdByAccountId: z.string().optional(),
@@ -90,6 +92,8 @@ const transactionSchema = z.object({
   paidByMemberId: z.string(),
   splitMethod: z.enum(["equal_all", "equal_selected", "manual", "percentage"]).optional(),
   splitData: splitDataSchema.optional(),
+  allocatedShares: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  needsSplitReview: z.boolean().optional(),
   refundOfTransactionId: z.string().optional(),
   settlementFromMemberId: z.string().optional(),
   settlementToMemberId: z.string().optional(),
@@ -400,7 +404,7 @@ async function writeImportData(payload: ExportPayload): Promise<void> {
   if (personalExpenses.length) await db.personalExpenses.bulkPut(personalExpenses)
   if (groups.length) await db.groups.bulkPut(groups)
   if (groupMembers.length) await db.groupMembers.bulkPut(groupMembers)
-  if (transactions.length) await db.transactions.bulkPut(transactions)
+  if (transactions.length) await db.transactions.bulkPut(transactions.map(t => freezeLegacyTransaction(t, groupMembers.filter(m => m.groupId === t.groupId))))
   if (d.friends?.length) await db.friends.bulkPut(d.friends)
   if (d.settings?.length) await db.settings.bulkPut(d.settings)
   if (d.accounts?.length) await db.accounts.bulkPut(d.accounts)
@@ -517,7 +521,7 @@ export async function importAllData(
           const txs =
             normalized.data.transactions ??
             legacyToTransactions(normalized.data.groupExpenses ?? [], normalized.data.settlements ?? [])
-          if (txs.length) await db.transactions.bulkPut(txs)
+          if (txs.length) await db.transactions.bulkPut(txs.map(t => freezeLegacyTransaction(t, normalized.data.groupMembers.map(normalizeMember).filter(m => m.groupId === t.groupId))))
           if (reassignedFriends.length) await db.friends.bulkPut(reassignedFriends)
 
           if (normalized.account) {

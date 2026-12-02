@@ -1,3 +1,4 @@
+import { Archive as ActionArchive, ArchiveRestore as ActionArchiveRestore, Save as ActionSave, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Archive, Edit2, Eye, Trash2 } from "lucide-react"
@@ -6,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/StatusBadge"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { getAccountId } from "@/lib/db"
 import { useAuthStore } from "@/stores/auth.store"
@@ -97,13 +98,13 @@ export function FriendsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1 basis-48">
           <h1 className="text-2xl font-semibold">Friends</h1>
           <p className="text-muted-foreground">Global contact list for group members</p>
         </div>
         <Button variant="outline" onClick={() => setShowArchived((v) => !v)}>
-          {showArchived ? "Hide Archived" : "Show Archived"}
+          <ActionArchive /> {showArchived ? "Hide Archived" : "Show Archived"}
         </Button>
       </div>
 
@@ -130,7 +131,7 @@ export function FriendsPage() {
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
             {addError && <p className="text-sm text-destructive sm:col-span-2">{addError}</p>}
-            <Button type="submit" className="sm:col-span-2 w-fit">Add Friend</Button>
+            <Button type="submit" className="sm:col-span-2 w-fit"><ActionUserPlus /> Add Friend</Button>
           </form>
         </CardContent>
       </Card>
@@ -139,30 +140,30 @@ export function FriendsPage() {
         {(friends ?? []).map((friend) => (
           <div key={friend.id} className="space-y-0">
             <Card size="sm">
-              <CardContent className="flex items-center justify-between py-4">
-                <div>
+              <CardContent className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-4">
+                <div className="min-w-0 flex-1 basis-40 break-words">
                   <p className="font-medium">{friend.displayName}</p>
                   <p className="text-sm text-muted-foreground">
                     {[friend.email, friend.phone].filter(Boolean).join(" · ") || "No contact info"}
                   </p>
                   {friend.notes && <p className="text-xs text-muted-foreground mt-1">{friend.notes}</p>}
                 </div>
-                <div className="flex items-center gap-2">
-                  {friend.isArchived && <Badge variant="outline">Archived</Badge>}
-                  <Button size="sm" variant="ghost" onClick={() => setViewFriend(viewFriend?.id === friend.id ? null : friend)}>
+                <div className="flex flex-wrap items-center gap-1">
+                  {friend.isArchived && <StatusBadge status="archived" />}
+                  <Button size="icon-sm" variant="ghost" aria-label="View friend" onClick={() => setViewFriend(viewFriend?.id === friend.id ? null : friend)}>
                     <Eye className="size-4" />
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => startEdit(friend)}>
+                  <Button size="icon-sm" variant="ghost" aria-label="Edit friend" onClick={() => startEdit(friend)}>
                     <Edit2 className="size-4" />
                   </Button>
                   {friend.isArchived ? (
-                    <Button size="sm" variant="outline" onClick={() => restoreFriend(friend.id)}>Restore</Button>
+                    <Button size="sm" variant="outline" onClick={() => restoreFriend(friend.id)}><ActionArchiveRestore /> Restore</Button>
                   ) : (
-                    <Button size="sm" variant="ghost" onClick={() => archiveFriend(friend.id)}>
+                    <Button size="icon-sm" variant="ghost" aria-label="Archive friend" onClick={() => archiveFriend(friend.id)}>
                       <Archive className="size-4" />
                     </Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => setDeleteId(friend.id)}>
+                  <Button size="icon-sm" variant="destructive" aria-label="Delete friend" onClick={() => setDeleteId(friend.id)}>
                     <Trash2 className="size-4 text-destructive" />
                   </Button>
                 </div>
@@ -189,7 +190,7 @@ export function FriendsPage() {
                     <span>{new Date(friend.createdAt).toLocaleDateString()}</span>
                   </div>
                   <Button size="sm" variant="ghost" className="w-fit mt-2" onClick={() => setViewFriend(null)}>
-                    Close
+                    <ActionX /> Close
                   </Button>
                 </CardContent>
               </Card>
@@ -232,8 +233,8 @@ export function FriendsPage() {
                     </div>
                     {editError && <p className="text-sm text-destructive sm:col-span-2">{editError}</p>}
                     <div className="flex gap-2 sm:col-span-2">
-                      <Button type="submit" size="sm">Save</Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setEditState(null)}>Cancel</Button>
+                      <Button type="submit" size="sm"><ActionSave /> Save</Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setEditState(null)}><ActionX /> Cancel</Button>
                     </div>
                   </form>
                 </CardContent>

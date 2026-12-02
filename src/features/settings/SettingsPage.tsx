@@ -1,6 +1,7 @@
+import { Save as ActionSave } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Download, Trash2, Upload } from "lucide-react"
+import { Download, Trash2, Upload, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -163,7 +164,7 @@ export function SettingsPage() {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">Account ID: {accountId}</p>
-            <Button type="submit">Update Profile</Button>
+            <Button type="submit"><ActionSave /> Update Profile</Button>
           </form>
         </CardContent>
       </Card>
@@ -213,12 +214,13 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="bg-destructive/5 ring-destructive/30">
         <CardHeader>
-          <CardTitle>Danger Zone</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-destructive"><TriangleAlert className="size-5 shrink-0" /> Danger Zone</CardTitle>
+          <CardDescription>Deleting your account permanently removes its local data from this device. Export a backup before continuing.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => { setDeleteStep("choose"); setShowDeleteModal(true) }}>
+          <Button variant="destructive" onClick={() => { setDeleteStep("choose"); setShowDeleteModal(true) }}>
             <Trash2 className="size-4" />
             Delete Account
           </Button>

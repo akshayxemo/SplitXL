@@ -1,13 +1,15 @@
+import { CalendarDays as ActionCalendarDays, Check as ActionCheck, Plus as ActionPlus, RotateCcw as ActionRotateCcw, Save as ActionSave, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Pencil, Trash2 } from "lucide-react"
+import { Pencil, Trash2, SlidersHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
+import { FocusDialog } from "@/components/FocusDialog"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { DateTimePickerModal, formatDateTime, isoToDateString } from "@/components/DateTimePickerModal"
 import { db, getAccountId } from "@/lib/db"
@@ -33,6 +35,10 @@ export function ExpensesPage() {
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
   const [filters, setFilters] = useState<ExpenseFilters>({})
+  const [draftFilters, setDraftFilters] = useState<ExpenseFilters>({})
+  const [showFilters, setShowFilters] = useState(false)
+  const [dateFilterMode, setDateFilterMode] = useState("all")
+  const activeFilterCount = Object.values(filters).filter(Boolean).length
   const [form, setForm] = useState(emptyForm)
   const [editId, setEditId] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -126,27 +132,31 @@ export function ExpensesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1 basis-48">
           <h1 className="text-2xl font-semibold">Personal Expenses</h1>
           <p className="text-muted-foreground">Total: {formatINR(total)}</p>
         </div>
         <Button onClick={() => { setShowForm(true); setEditId(null); setForm(emptyForm) }}>
-          Add Expense
+          <ActionPlus /> Add Expense
         </Button>
       </div>
 
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle>Filters</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{expenses?.length ?? 0} expenses{activeFilterCount ? " · Filtered results" : " · All time"}</p>
+        <div className="flex items-center gap-2">
+          {activeFilterCount > 0 && <Button variant="ghost" size="sm" onClick={() => setFilters({})}><ActionX /> Clear filters</Button>}
+          <Button variant="outline" size="sm" onClick={() => { setDraftFilters({ ...filters }); setDateFilterMode(filters.month ? "month" : filters.year ? "year" : filters.startDate || filters.endDate ? "range" : "all"); setShowFilters(true) }}><SlidersHorizontal className="size-4" />Filters{activeFilterCount > 0 && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">{activeFilterCount}</span>}</Button>
+        </div>
+      </div>
+      <FocusDialog open={showFilters} onOpenChange={setShowFilters} title="Filter personal expenses">
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); setFilters(draftFilters); setShowFilters(false) }}>
           <div>
             <Label>Category</Label>
             <Select
-              value={filters.categoryId ?? ""}
+              value={draftFilters.categoryId ?? ""}
               onChange={(e) =>
-                setFilters((f) => ({ ...f, categoryId: e.target.value || undefined }))
+                setDraftFilters((f) => ({ ...f, categoryId: e.target.value || undefined }))
               }
             >
               <option value="">All</option>
@@ -155,51 +165,58 @@ export function ExpensesPage() {
               ))}
             </Select>
           </div>
+          <div><Label>Date period</Label><Select value={dateFilterMode} onChange={e => { setDateFilterMode(e.target.value); setDraftFilters(f => ({ categoryId: f.categoryId })) }}><option value="all">All time</option><option value="month">Specific month</option><option value="year">Specific year</option><option value="range">Date range</option></Select></div>
+          {dateFilterMode === "month" && (<>
           <div>
             <Label>Month</Label>
             <Input
               type="month"
-              value={filters.month ?? ""}
-              onChange={(e) => setFilters((f) => ({ ...f, month: e.target.value || undefined }))}
+              value={draftFilters.month ?? ""}
+              onChange={(e) => setDraftFilters((f) => ({ ...f, month: e.target.value || undefined }))}
             />
           </div>
+          </>)}
+          {dateFilterMode === "year" && (<>
           <div>
             <Label>Year</Label>
             <Input
               type="number"
-              placeholder="2025"
-              value={filters.year ?? ""}
-              onChange={(e) => setFilters((f) => ({ ...f, year: e.target.value || undefined }))}
+              placeholder="e.g. 2026"
+              value={draftFilters.year ?? ""}
+              onChange={(e) => setDraftFilters((f) => ({ ...f, year: e.target.value || undefined }))}
             />
           </div>
-          <div className="flex items-end">
-            <Button variant="outline" onClick={() => setFilters({})}>Clear</Button>
-          </div>
+          </>)}
+          {dateFilterMode === "range" && (<>
           <div>
             <Label>From</Label>
             <Input
               type="date"
-              value={filters.startDate ?? ""}
-              onChange={(e) => setFilters((f) => ({ ...f, startDate: e.target.value || undefined }))}
+              value={draftFilters.startDate ?? ""}
+              onChange={(e) => setDraftFilters((f) => ({ ...f, startDate: e.target.value || undefined }))}
             />
           </div>
           <div>
             <Label>To</Label>
             <Input
               type="date"
-              value={filters.endDate ?? ""}
-              onChange={(e) => setFilters((f) => ({ ...f, endDate: e.target.value || undefined }))}
+              min={draftFilters.startDate}
+              value={draftFilters.endDate ?? ""}
+              onChange={(e) => setDraftFilters((f) => ({ ...f, endDate: e.target.value || undefined }))}
             />
           </div>
-        </CardContent>
-      </Card>
+
+          </>)}
+          <div className="grid grid-cols-2 gap-2 border-t pt-4 sm:col-span-2 sm:flex sm:justify-end">
+            <Button type="button" variant="ghost" onClick={() => { setDraftFilters({}); setDateFilterMode("all") }}><ActionRotateCcw /> Reset</Button>
+            <Button type="button" variant="outline" onClick={() => setShowFilters(false)}><ActionX /> Cancel</Button>
+            <Button className="col-span-2" type="submit"><ActionCheck /> Apply filters</Button>
+          </div>
+        </form>
+      </FocusDialog>
 
       {showForm && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{editId ? "Edit Expense" : "New Expense"}</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <FocusDialog open={showForm} onOpenChange={setShowForm} title={editId ? "Edit expense" : "Add personal expense"}>
             <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label>Title</Label>
@@ -221,7 +238,7 @@ export function ExpensesPage() {
           <div>
             <Label>Date & Time</Label>
             <Button type="button" variant="outline" className="w-full justify-start" onClick={() => setShowDateTimePicker(true)}>
-              {formatDateTime(transactionDateTime)}
+              <ActionCalendarDays /> {formatDateTime(transactionDateTime)}
             </Button>
           </div>
               <div className="sm:col-span-2">
@@ -230,12 +247,11 @@ export function ExpensesPage() {
               </div>
               {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
               <div className="flex gap-2 sm:col-span-2">
-                <Button type="submit">{editId ? "Update" : "Save"}</Button>
-                <Button type="button" variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
+                <Button type="submit"><ActionSave /> {editId ? "Update" : "Save"}</Button>
+                <Button type="button" variant="outline" onClick={() => setShowForm(false)}><ActionX /> Cancel</Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
+        </FocusDialog>
       )}
 
       <div className="space-y-2">
@@ -246,8 +262,8 @@ export function ExpensesPage() {
         ) : (
           expenses.map((expense) => (
             <Card key={expense.id} size="sm">
-              <CardContent className="flex items-center justify-between gap-3 py-4">
-                <div>
+              <CardContent className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-4">
+                <div className="min-w-0 flex-1 basis-40 break-words">
                   <p className="font-medium">{expense.title}</p>
                   <p className="text-sm text-muted-foreground">
                     {expense.date} · {categoryMap[expense.categoryId] ?? "Unknown"}
@@ -256,10 +272,10 @@ export function ExpensesPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge>{formatINR(expense.amountPaise)}</Badge>
-                  <Button variant="ghost" size="icon-sm" onClick={() => startEdit(expense)}>
+                  <Button variant="ghost" size="icon-sm" aria-label="Edit expense" onClick={() => startEdit(expense)}>
                     <Pencil className="size-4" />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" onClick={() => setDeleteId(expense.id)}>
+                  <Button variant="destructive" size="icon-sm" aria-label="Delete expense" onClick={() => setDeleteId(expense.id)}>
                     <Trash2 className="size-4 text-destructive" />
                   </Button>
                 </div>

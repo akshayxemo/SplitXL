@@ -1,5 +1,6 @@
 import { db, type Transaction } from "@/lib/db"
 import { getGroupOrThrow } from "@/lib/group-guards"
+import { computeNetBalances, simplifyDebts } from "@/lib/settlement"
 import { checkAndCompleteSettlement } from "@/lib/settlement-lifecycle"
 
 export async function markSettlementPaid(input: {
@@ -9,11 +10,17 @@ export async function markSettlementPaid(input: {
   amountPaise: number
   note?: string
 }): Promise<Transaction> {
+  return db.transaction("rw", db.groups, db.groupMembers, db.transactions, async () => {
   const group = await getGroupOrThrow(input.groupId)
   if (group.status !== "settlement_in_progress" && group.status !== "active") {
     throw new Error("Settlements can only be recorded on active or settling groups.")
   }
 
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0 || input.fromMemberId === input.toMemberId) throw new Error("Enter a valid payment.")
+  const [members, transactions] = await Promise.all([db.groupMembers.where("groupId").equals(input.groupId).toArray(), db.transactions.where("groupId").equals(input.groupId).toArray()])
+  if (transactions.some(t => t.needsSplitReview)) throw new Error("Review older splits before recording a payment.")
+  const debt = simplifyDebts(computeNetBalances(transactions, members)).find(d => d.fromMemberId === input.fromMemberId && d.toMemberId === input.toMemberId)
+  if (!debt || input.amountPaise > debt.amountPaise) throw new Error("Payment exceeds the remaining balance.")
   const now = new Date().toISOString()
   const record: Transaction = {
     id: crypto.randomUUID(),
@@ -32,6 +39,7 @@ export async function markSettlementPaid(input: {
   await db.transactions.add(record)
   await checkAndCompleteSettlement(input.groupId)
   return record
+  })
 }
 
 export async function getSettlementHistory(groupId: string): Promise<Transaction[]> {
