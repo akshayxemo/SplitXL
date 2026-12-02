@@ -2,7 +2,7 @@ import { ChevronLeft as ActionChevronLeft, ChevronRight as ActionChevronRight, P
 import { Archive, ArchiveRestore, Pencil, Trash2 } from "lucide-react"
 import { ActionMenu } from "@/components/ActionMenu"
 import { StatusBadge } from "@/components/StatusBadge"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Button } from "@/components/ui/button"
@@ -42,6 +42,13 @@ export function GroupsPage() {
   const statusFilter = (searchParams.get("status") as GroupStatus | "all" | "archived") ?? "all"
   const [page, setPage] = useState(0)
   const [showForm, setShowForm] = useState(searchParams.get("new") === "1")
+  // The dashboard's creation link is a one-time request, not restorable modal state.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return
+    const next = new URLSearchParams(searchParams)
+    next.delete("new")
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
   const [editGroup, setEditGroup] = useState<Group | null>(null)
   const [confirm, setConfirm] = useState<{ type: "archive" | "delete" | "restore"; group: Group } | null>(null)
   const [name, setName] = useState("")
