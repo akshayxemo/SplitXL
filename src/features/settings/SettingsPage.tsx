@@ -1,3 +1,4 @@
+import { AppUpdateSettings } from "@/components/AppUpdateNotice"
 import { Save as ActionSave } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
@@ -212,6 +213,11 @@ export function SettingsPage() {
             Import JSON
           </Button>
         </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>App updates</CardTitle><CardDescription>Keep SplitXL current without reinstalling.</CardDescription></CardHeader>
+        <CardContent><AppUpdateSettings /></CardContent>
       </Card>
 
       <Card className="bg-destructive/5 ring-destructive/30">
