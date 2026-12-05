@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo"
 import { ArrowLeft as ActionArrowLeft, ArrowRight as ActionArrowRight, Download as ActionDownload, Trash2 as ActionTrash2, Upload as ActionUpload, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
@@ -165,6 +166,7 @@ export function LoginPage() {
         <ThemeSetting />
         <Card className="w-full max-w-sm">
           <CardHeader>
+            <BrandLogo className="mb-3" />
             <CardTitle>Forget this account?</CardTitle>
             <CardDescription>
               This will permanently delete all data for{" "}
@@ -213,6 +215,7 @@ export function LoginPage() {
         <ThemeSetting />
         <Card className="w-full max-w-sm">
           <CardHeader>
+            <BrandLogo className="mb-3" />
             <CardTitle>Welcome back</CardTitle>
             <CardDescription>
               Continue as <strong>{lastAccount.displayName}</strong> or choose
@@ -270,6 +273,7 @@ export function LoginPage() {
       <ThemeSetting />
       <Card className="w-full max-w-sm">
         <CardHeader>
+          <BrandLogo className="mb-3" />
           <CardTitle>Welcome to SplitXL</CardTitle>
           <CardDescription>
             Enter a display name to continue as a guest. No account needed.

@@ -10,28 +10,29 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icons.svg", "apple-touch-icon.png", "android-chrome-192x192.png", "android-chrome-512x512.png", "favicon.ico", "favicon-16x16.png", "favicon-32x32.png"],
+      includeAssets: ["brand-mark.svg", "apple-touch-icon.png", "apple-touch-icon-v2.png", "android-chrome-192x192.png", "android-chrome-512x512.png", "favicon.ico", "favicon-16x16.png", "favicon-32x32.png"],
       manifest: {
         name: "SplitXL",
         short_name: "SplitXL",
         description: "Expense tracker and group expense splitter",
-        theme_color: "#a855f7",
-        background_color: "#ffffff",
+        theme_color: "#5034d5",
+        background_color: "#5034d5",
         display: "standalone",
         start_url: "/",
         icons: [
           {
-            src: "/android-chrome-192x192.png",
+            src: "/app-icon-192.png",
             sizes: "192x192",
             type: "image/png",
             purpose: "any",
           },
           {
-            src: "/android-chrome-512x512.png",
+            src: "/app-icon-512.png",
             sizes: "512x512",
             type: "image/png",
-            purpose: "any maskable",
+            purpose: "any",
           },
+          { src: "/app-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
       workbox: {
