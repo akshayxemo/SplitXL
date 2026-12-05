@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo"
 import { HomeBackdrop } from "@/components/HomeBackdrop"
 import { useNavigate } from "react-router-dom"
 import { ArrowRight, Check, LockKeyhole, Sparkles, UsersRound, WifiOff } from "lucide-react"
@@ -8,7 +9,7 @@ export function HomePage() {
   return <div className="relative isolate min-h-screen bg-background text-foreground">
     <HomeBackdrop />
     <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-6 sm:px-8">
-      <span className="text-2xl font-black tracking-tight">split<span className="text-primary">XL.</span></span>
+      <BrandLogo />
       <Button variant="outline" onClick={() => navigate("/login")}>Open SplitXL <ArrowRight /></Button>
     </header>
     <main className="mx-auto max-w-7xl px-5 pb-16 pt-10 sm:px-8 sm:pt-20">

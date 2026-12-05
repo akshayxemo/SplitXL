@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo"
 import { useState } from "react"
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom"
 import { Home, Layers3, Receipt, Settings, LogOut, MoreHorizontal, Users, Tags, FileText, BarChart3 } from "lucide-react"
@@ -30,11 +31,11 @@ export function AppLayout() {
   const link = ({ to, label, icon: Icon }: typeof primary[number]) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({isActive}) => cn("flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors", isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}><Icon className="size-4" />{label}</NavLink>
   return <div className="min-h-screen bg-background">
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r bg-card p-4 md:flex">
-      <NavLink to="/dashboard" onClick={() => setOpen(false)} className="px-3 py-5 text-2xl font-black tracking-tight">split<span className="text-primary">XL</span><span className="text-primary">.</span></NavLink>
+      <NavLink to="/dashboard" onClick={() => setOpen(false)} className="px-3 py-5 text-2xl font-black tracking-tight"><BrandLogo /></NavLink>
       <nav className="flex-1 space-y-1 overflow-y-auto">{primary.map(link)}<p className="px-4 pb-2 pt-7 text-xs font-bold uppercase tracking-widest text-muted-foreground">More</p>{secondary.map(link)}</nav>
       <div className="border-t pt-4"><p className="truncate px-4 text-sm font-semibold">{user?.displayName}</p><Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => setConfirmLogout(true)}><LogOut /> Log out</Button></div>
     </aside>
-    <div className="flex min-h-screen flex-col md:ml-64"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/95 px-5 md:hidden"><span className="text-xl font-black">split<span className="text-primary">XL.</span></span></header><main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-8 md:pb-8"><Outlet /></main>
+    <div className="flex min-h-screen flex-col md:ml-64"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/95 px-5 md:hidden"><BrandLogo /></header><main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-8 md:pb-8"><Outlet /></main>
       <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">{primary.map(({to,label,icon:Icon}) => <NavLink key={to} to={to} className={({isActive}) => cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold",isActive ? "text-primary" : "text-muted-foreground")}><Icon className="size-5" />{label}</NavLink>)}<button type="button" aria-label="More navigation" aria-expanded={open} onClick={() => setOpen(true)} className={cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold", open || secondaryActive ? "text-primary" : "text-muted-foreground")}><MoreHorizontal className="size-5" />More</button></nav>
     </div>
     <FocusDialog open={open} onOpenChange={setOpen} title="More">
