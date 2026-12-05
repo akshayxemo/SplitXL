@@ -59,6 +59,8 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - Keep split-card management actions in their overflow menu. Do not crowd the title with multiple inline action buttons.
 - Mobile navigation uses the bottom bar, including **More** for secondary destinations. Desktop uses the sidebar.
 - Personal expense filters stay behind the compact Filters control. Date modes show only relevant fields; Apply commits the draft and Cancel discards it.
+- Reuse `SpendingChart` and `BudgetMeter` for analytics and budgets. Colors follow stable identities; chart amounts are paise. Category charts compare against the overall split budget, not invented per-category limits.
+- Use `public/brand-mark.svg` as the logo source; keep generated PWA and static manifest icon references aligned.
 - Check narrow screens, long names, keyboard focus, light and dark themes, and safe-area spacing. Avoid fixed widths that make titles or action groups overflow.
 
 ## Verification and handoff
