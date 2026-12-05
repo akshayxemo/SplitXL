@@ -11,12 +11,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
+import { BudgetMeter } from "@/components/BudgetMeter"
 import { FocusDialog } from "@/components/FocusDialog"
 import { Select } from "@/components/ui/select"
 import type { ProjectType } from "@/lib/db"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
-import { budgetUtilization, formatINR, parseINR } from "@/lib/money"
+import { formatINR, parseINR } from "@/lib/money"
 import { getAccountId, type Group, type GroupStatus } from "@/lib/db"
 import { statusLabel } from "@/lib/group-guards"
 import { useAuthStore } from "@/stores/auth.store"
@@ -222,15 +222,7 @@ export function GroupsPage() {
                 )}
                 <Badge>{formatINR(group.spentPaise)} spent</Badge>
                 {group.budgetPaise != null && (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>Budget</span>
-                      <span>
-                        {formatINR(group.spentPaise)} / {formatINR(group.budgetPaise)}
-                      </span>
-                    </div>
-                    <Progress value={budgetUtilization(group.spentPaise, group.budgetPaise)} />
-                  </div>
+                  <BudgetMeter spent={group.spentPaise} budget={group.budgetPaise} />
                 )}
               </CardContent>
             </Card>

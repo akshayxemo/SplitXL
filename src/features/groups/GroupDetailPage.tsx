@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Progress } from "@/components/ui/progress"
+import { BudgetMeter } from "@/components/BudgetMeter"
 import { StatusBadge } from "@/components/StatusBadge"
 import { FocusDialog } from "@/components/FocusDialog"
 import { computeShares, validateSplitData } from "@/lib/settlement"
@@ -18,7 +18,7 @@ import { DateTimePickerModal, formatDateTime } from "@/components/DateTimePicker
 import { TransactionTimeline } from "@/components/TransactionTimeline"
 import { db, getAccountId, type SplitData, type Transaction } from "@/lib/db"
 import { isGroupLocked } from "@/lib/group-guards"
-import { budgetUtilization, formatINR, parseINR } from "@/lib/money"
+import { formatINR, parseINR } from "@/lib/money"
 import { useAuthStore } from "@/stores/auth.store"
 import { formatCategoryLabel, getCategoriesForUser } from "@/features/categories/categories.db"
 import {
@@ -216,11 +216,7 @@ export function GroupDetailPage() {
             </div>
             {group.budgetPaise != null && (
               <div className="flex-1 min-w-[200px]">
-                <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                  <span>Budget</span>
-                  <span>{formatINR(group.budgetPaise)}</span>
-                </div>
-                <Progress value={budgetUtilization(data.spent, group.budgetPaise)} />
+                <BudgetMeter spent={data.spent} budget={group.budgetPaise} />
               </div>
             )}
           </div>
@@ -380,6 +376,7 @@ export function GroupDetailPage() {
                     const shares = computeShares({ type: "expense", amountPaise: amount, splitData: split } as import("@/lib/db").Transaction, activeMembers)
                     return <div className="rounded-xl bg-muted p-4 sm:col-span-2"><p className="mb-2 text-sm font-bold">Each person’s share</p>{activeMembers.filter(m => shares[m.id] > 0).map(m => <div className="flex justify-between text-sm" key={m.id}><span>{m.displayName}</span><strong>{formatINR(shares[m.id])}</strong></div>)}</div>
                   })()}
+                  {group.budgetPaise != null && parseINR(expenseForm.amount) > 0 && <div className="sm:col-span-2"><BudgetMeter label="Budget after saving" budget={group.budgetPaise} spent={data.spent + (editingTxId && data.transactions.find(t => t.id === editingTxId)?.type === "refund" ? 0 : parseINR(expenseForm.amount) - (data.transactions.find(t => t.id === editingTxId)?.amountPaise ?? 0))} /></div>}
                   {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
                   <div className="flex gap-2 sm:col-span-2">
                     <Button type="submit"><ActionSave /> Save</Button>
