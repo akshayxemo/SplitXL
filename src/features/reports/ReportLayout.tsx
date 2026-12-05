@@ -1,0 +1,57 @@
+import { Children, type ComponentProps, type ReactNode } from "react"
+import { Font, Page, Text, View, StyleSheet, Svg, Rect, Path } from "@react-pdf/renderer"
+import regularFont from "@/assets/fonts/NotoSans-Regular.ttf?url"
+import boldFont from "@/assets/fonts/NotoSans-Bold.ttf?url"
+import { generatedTime, pdfText } from "@/features/reports/report-utils"
+
+Font.register({ family: "ReportSans", fonts: [{ src: regularFont, fontWeight: 400 }, { src: boldFont, fontWeight: 700 }] })
+const styles = StyleSheet.create({
+  page: { paddingTop: 111, paddingBottom: 57, paddingHorizontal: 36, fontFamily: "ReportSans", fontSize: 9, color: "#222638", backgroundColor: "#ffffff" },
+  header: { position: "absolute", top: 30, left: 36, right: 36, paddingBottom: 15, borderBottomWidth: 1, borderBottomColor: "#e5e2f0", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  brand: { flexDirection: "row", alignItems: "center", gap: 9 },
+  wordmark: { fontSize: 18, fontWeight: 700, color: "#5034d5" },
+  subtitle: { fontSize: 8, color: "#727589" },
+  footer: { position: "absolute", bottom: 24, left: 36, right: 36, borderTopWidth: 1, borderTopColor: "#e5e2f0", paddingTop: 9, flexDirection: "row", justifyContent: "space-between", color: "#727589", fontSize: 7 },
+  title: { fontSize: 22, fontWeight: 700, color: "#28223e", marginBottom: 5 },
+  description: { color: "#727589", marginBottom: 17, fontSize: 10 },
+  summary: { flexDirection: "row", gap: 9, marginBottom: 20 },
+  stat: { flex: 1, borderRadius: 8, padding: 12, backgroundColor: "#f3f0ff" },
+  label: { color: "#6d6486", fontSize: 8, marginBottom: 5 },
+  value: { color: "#5034d5", fontWeight: 700, fontSize: 15 },
+  section: { fontSize: 12, fontWeight: 700, color: "#5034d5", marginTop: 10, marginBottom: 9 },
+  table: { marginBottom: 15 },
+  tableHead: { flexDirection: "row", backgroundColor: "#eeebfa", borderRadius: 4, paddingVertical: 8, paddingHorizontal: 7, fontWeight: 700, fontSize: 8, color: "#51466e" },
+  tableRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#e9e7ef", paddingVertical: 9, paddingHorizontal: 7 },
+  cell: { paddingRight: 8 },
+  empty: { color: "#727589", paddingVertical: 10, marginBottom: 10 },
+})
+export function ReportText({ children, ...props }: ComponentProps<typeof Text> & { children?: ReactNode }) {
+  return <Text {...props}>{Children.map(children, child => typeof child === "string" ? pdfText(child) : child)}</Text>
+}
+export function ReportPage({ title, subtitle, generatedAt, children }: { title: string; subtitle: string; generatedAt: string; children: ReactNode }) {
+  return <Page size="A4" style={styles.page} wrap>
+    <View style={styles.header} fixed>
+      <View style={styles.brand}><Svg width={32} height={32} viewBox="0 0 512 512"><Rect width={512} height={512} rx={105} fill="#5034d5" /><Path d="M332 164H216c-31 0-52 18-52 44s21 44 52 44h24" fill="none" stroke="#ffffff" strokeWidth={34} strokeLinecap="round" /><Path d="M180 348h116c31 0 52-18 52-44s-21-44-52-44h-24" fill="none" stroke="#b5f3df" strokeWidth={34} strokeLinecap="round" /></Svg><View><Text style={styles.wordmark}>SplitXL</Text><Text style={styles.subtitle}>Clear records. Easy splits.</Text></View></View>
+      <View style={{ maxWidth: 230, alignItems: "flex-end" }}><Text style={styles.subtitle}>GENERATED</Text><ReportText style={{ fontSize: 8, marginTop: 4 }}>{generatedTime(generatedAt)}</ReportText></View>
+    </View>
+    <ReportText style={styles.title}>{title}</ReportText><ReportText style={styles.description}>{subtitle}</ReportText>
+    {children}
+    <View style={styles.footer} fixed><Text>SplitXL | Private expense records</Text><Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} /></View>
+  </Page>
+}
+export function ReportSummary({ items }: { items: { label: string; value: string }[] }) {
+  return <View style={styles.summary} wrap={false}>{items.map(item => <View style={styles.stat} key={item.label}><ReportText style={styles.label}>{item.label}</ReportText><ReportText style={styles.value}>{item.value}</ReportText></View>)}</View>
+}
+export function ReportTable({ title, columns, rows, empty = "No records to show." }: { title: string; columns: { label: string; width: number; align?: "right" }[]; rows: string[][]; empty?: string }) {
+  const row = (values: string[], index: number) => <View key={index} style={[styles.tableRow, index % 2 ? { backgroundColor: "#faf9fd" } : {}]} wrap={false}>{columns.map((c,j) => <ReportText key={c.label} style={{ ...styles.cell, width: `${c.width}%`, textAlign: c.align ?? "left" }}>{values[j] ?? "-"}</ReportText>)}</View>
+  return <View style={styles.table}>
+    <View wrap={false}>
+      <ReportText style={styles.section}>{title}</ReportText>
+      {rows.length ? <>
+        <View style={styles.tableHead}>{columns.map(c => <ReportText key={c.label} style={{ ...styles.cell, width: `${c.width}%`, textAlign: c.align ?? "left" }}>{c.label}</ReportText>)}</View>
+        {row(rows[0], 0)}
+      </> : <ReportText style={styles.empty}>{empty}</ReportText>}
+    </View>
+    {rows.slice(1).map((values,index) => row(values,index + 1))}
+  </View>
+}

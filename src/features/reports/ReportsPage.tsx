@@ -1,3 +1,5 @@
+import { reportFilename, reportDateTime } from "@/features/reports/report-utils"
+import { Input } from "@/components/ui/input"
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { format, startOfMonth, endOfMonth } from "date-fns"
@@ -21,6 +23,8 @@ import { GroupReportDocument } from "@/features/reports/GroupReportDocument"
 export function ReportsPage() {
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
+  const [downloading, setDownloading] = useState(false)
+  const [exportError, setExportError] = useState("")
   const [reportType, setReportType] = useState<"personal" | "group">("personal")
   const [selectedGroupId, setSelectedGroupId] = useState("")
   const [month, setMonth] = useState(format(new Date(), "yyyy-MM"))
@@ -41,7 +45,7 @@ export function ReportsPage() {
       const categoryMap = await getCategoryMap()
       const byCategory = groupByCategory(expenses)
       const categoryBreakdown = Object.entries(byCategory).map(([id, amount]) => ({
-        name: categoryMap[id] ? formatCategoryLabel(categoryMap[id]) : "Unknown",
+        name: categoryMap[id] ? formatCategoryLabel(categoryMap[id]) : "Uncategorized",
         amount: formatINR(amount),
       }))
       return {
@@ -52,8 +56,8 @@ export function ReportsPage() {
         categoryBreakdown,
         expenses: expenses.map((e) => ({
           title: e.title,
-          date: e.date,
-          category: categoryMap[e.categoryId] ? formatCategoryLabel(categoryMap[e.categoryId]) : "Unknown",
+          date: reportDateTime(e.transactionDateTime),
+          category: categoryMap[e.categoryId] ? formatCategoryLabel(categoryMap[e.categoryId]) : "Uncategorized",
           amount: formatINR(e.amountPaise),
         })),
       }
@@ -80,19 +84,21 @@ export function ReportsPage() {
 
     const categoryTotals: Record<string, number> = {}
     for (const e of expenses) {
-      if (e.categoryId) categoryTotals[e.categoryId] = (categoryTotals[e.categoryId] ?? 0) + e.amountPaise
+      const id = e.categoryId || "uncategorized"
+      categoryTotals[id] = (categoryTotals[id] ?? 0) + e.amountPaise
     }
 
     return {
       type: "group" as const,
-      title: `Group Report — ${group.name} (Full History)`,
+      title: `Split Report - ${group.name} (Full History)`,
+      needsReview: transactions.some(t => t.needsSplitReview),
       groupName: group.name,
       total: formatINR(sumGroupExpenses(transactions)),
       expenseCount: expenses.length,
       refundCount: refunds.length,
       budget: group.budgetPaise ? formatINR(group.budgetPaise) : "Not set",
       categoryBreakdown: Object.entries(categoryTotals).map(([id, amount]) => ({
-        name: categoryMap[id] ? formatCategoryLabel(categoryMap[id]) : "Unknown",
+        name: categoryMap[id] ? formatCategoryLabel(categoryMap[id]) : "Uncategorized",
         amount: formatINR(amount),
       })),
       settlements: outstanding.map((d) => ({
@@ -104,38 +110,41 @@ export function ReportsPage() {
         from: getMemberDisplayName(activeMembers, s.settlementFromMemberId ?? s.paidByMemberId),
         to: getMemberDisplayName(activeMembers, s.settlementToMemberId ?? ""),
         amount: formatINR(s.amountPaise),
-        date: s.transactionDateTime.slice(0, 10),
+        date: reportDateTime(s.transactionDateTime),
       })),
       expenses: expenses.map((e) => ({
         title: e.title,
-        date: e.transactionDateTime.slice(0, 10),
+        date: reportDateTime(e.transactionDateTime),
         amount: formatINR(e.amountPaise),
         paidBy: getMemberDisplayName(activeMembers, e.paidByMemberId),
         category: e.categoryId && categoryMap[e.categoryId] ? formatCategoryLabel(categoryMap[e.categoryId]) : "—",
       })),
       refunds: refunds.map((r) => ({
         title: r.title,
-        date: r.transactionDateTime.slice(0, 10),
+        date: reportDateTime(r.transactionDateTime),
         amount: formatINR(r.amountPaise),
       })),
     }
   }, [reportType, selectedGroupId, month, accountId])
 
   async function downloadPdf() {
-    if (!reportData) return
-    const doc =
-      reportData.type === "personal" ? (
-        <PersonalReportDocument data={reportData} userName={user.displayName} />
-      ) : (
-        <GroupReportDocument data={reportData} />
-      )
-    const blob = await pdf(doc).toBlob()
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = url
-    anchor.download = `splitxl-report-${reportType === "personal" ? month : selectedGroupId}.pdf`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    if (!reportData || downloading) return
+    setDownloading(true)
+    setExportError("")
+    try {
+      const generated = new Date()
+      const doc = reportData.type === "personal"
+        ? <PersonalReportDocument data={reportData} userName={user.displayName} generatedAt={generated.toISOString()} />
+        : <GroupReportDocument data={reportData} generatedAt={generated.toISOString()} />
+      const blob = await pdf(doc).toBlob()
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = reportFilename(reportData.type, reportData.type === "personal" ? month : reportData.groupName, generated)
+      anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch { setExportError("Could not generate the PDF. Please try again. Your records have not changed.") }
+    finally { setDownloading(false) }
   }
 
   function handlePrint() {
@@ -154,28 +163,28 @@ export function ReportsPage() {
             <Printer className="size-4" />
             Print
           </Button>
-          <Button onClick={downloadPdf} disabled={!reportData}>
+          <Button onClick={downloadPdf} disabled={!reportData || downloading}>
             <Download className="size-4" />
-            Download PDF
+            {downloading ? "Preparing PDF…" : "Download PDF"}
           </Button>
         </div>
       </div>
 
+      {exportError && <p role="alert" className="text-sm text-destructive">{exportError}</p>}
       <Card size="sm">
         <CardContent className="grid gap-3 py-4 sm:grid-cols-3">
           <div>
             <Label>Report Type</Label>
             <Select value={reportType} onChange={(e) => setReportType(e.target.value as "personal" | "group")} className="bg-background">
               <option value="personal">Personal</option>
-              <option value="group">Group (Full History)</option>
+              <option value="group">Split (Full History)</option>
             </Select>
           </div>
           {reportType === "personal" && (
             <div>
               <Label>Month</Label>
-              <input
+              <Input
                 type="month"
-                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
                 value={month}
                 onChange={(e) => setMonth(e.target.value)}
               />
@@ -183,9 +192,9 @@ export function ReportsPage() {
           )}
           {reportType === "group" && (
             <div>
-              <Label>Group</Label>
+              <Label>Split</Label>
               <Select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="bg-background">
-                <option value="">Select group...</option>
+                <option value="">Select split...</option>
                 {(groups ?? []).map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}

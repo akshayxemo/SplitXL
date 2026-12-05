@@ -1,12 +1,6 @@
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer"
-
-const styles = StyleSheet.create({
-  page: { padding: 40, fontSize: 11, fontFamily: "Helvetica" },
-  title: { fontSize: 18, marginBottom: 8, fontWeight: "bold" },
-  section: { marginTop: 16, marginBottom: 8 },
-  heading: { fontSize: 13, fontWeight: "bold", marginBottom: 6 },
-  row: { marginBottom: 4 },
-})
+import { Document } from "@react-pdf/renderer"
+import { ReportPage, ReportSummary, ReportTable } from "@/features/reports/ReportLayout"
+import { pdfText } from "@/features/reports/report-utils"
 
 interface PersonalReportData {
   title: string
@@ -15,37 +9,12 @@ interface PersonalReportData {
   categoryBreakdown: { name: string; amount: string }[]
   expenses: { title: string; date: string; category: string; amount: string }[]
 }
-
-export function PersonalReportDocument({
-  data,
-  userName,
-}: {
-  data: PersonalReportData
-  userName: string
-}) {
-  return (
-    <Document>
-      <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>{data.title}</Text>
-        <Text style={styles.row}>User: {userName}</Text>
-        <Text style={styles.row}>Total: {data.total} ({data.expenseCount} expenses)</Text>
-
-        <View style={styles.section}>
-          <Text style={styles.heading}>Category Breakdown</Text>
-          {data.categoryBreakdown.map((c) => (
-            <Text key={c.name} style={styles.row}>{c.name}: {c.amount}</Text>
-          ))}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.heading}>Expenses</Text>
-          {data.expenses.map((e, i) => (
-            <Text key={i} style={styles.row}>
-              {e.date} — {e.title} ({e.category}): {e.amount}
-            </Text>
-          ))}
-        </View>
-      </Page>
-    </Document>
-  )
+export function PersonalReportDocument({ data, userName, generatedAt = new Date().toISOString() }: { data: PersonalReportData; userName: string; generatedAt?: string }) {
+  return <Document title={pdfText(data.title)} author="SplitXL" creator="SplitXL" subject="Personal expense report">
+    <ReportPage title={data.title} subtitle={`Prepared for ${userName}`} generatedAt={generatedAt}>
+      <ReportSummary items={[{ label: "TOTAL SPENDING", value: data.total }, { label: "EXPENSES", value: String(data.expenseCount) }]} />
+      <ReportTable title="Category breakdown" columns={[{ label: "Category", width: 70 }, { label: "Amount", width: 30, align: "right" }]} rows={data.categoryBreakdown.map(c => [c.name,c.amount])} />
+      <ReportTable title="Expense records" columns={[{ label: "Date & time", width: 23 }, { label: "Description", width: 32 }, { label: "Category", width: 25 }, { label: "Amount", width: 20, align: "right" }]} rows={data.expenses.map(e => [e.date,e.title,e.category,e.amount])} />
+    </ReportPage>
+  </Document>
 }
