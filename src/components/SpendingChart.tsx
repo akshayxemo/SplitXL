@@ -7,8 +7,8 @@ import { chartColor } from "@/lib/analytics"
 import { cn } from "@/lib/utils"
 
 export type ChartRow = { id: string; name: string; value: number }
-export function SpendingChart({ title, description, data, selected, onSelect, budget }: { title: string; description: string; data: ChartRow[]; selected?: string; onSelect?: (id?: string) => void; budget?: number }) {
-  const [mode, setMode] = useState<"bar" | "pie">("bar")
+export function SpendingChart({ title, description, data, selected, onSelect, budget, initialMode = "bar" }: { title: string; description: string; data: ChartRow[]; selected?: string; onSelect?: (id?: string) => void; budget?: number; initialMode?: "bar" | "pie" }) {
+  const [mode, setMode] = useState<"bar" | "pie">(initialMode)
   const [localSelection, setLocalSelection] = useState<string>()
   const active = onSelect ? selected : localSelection
   const select = (id?: string) => onSelect ? onSelect(id) : setLocalSelection(id)

@@ -4,8 +4,8 @@ import { computeShares } from "@/lib/settlement"
 
 export const CHART_COLORS = ["#8b5cf6", "#0ea5e9", "#f59e0b", "#ec4899", "#14b8a6", "#f97316", "#6366f1", "#84cc16", "#d946ef", "#06b6d4"]
 export function chartColor(id: string): string {
-  let hash = 0
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  let hash = 2166136261
+  for (const char of id) { hash ^= char.charCodeAt(0); hash = Math.imul(hash, 16777619) >>> 0 }
   return CHART_COLORS[hash % CHART_COLORS.length]
 }
 export function localMonth(date: string) {

@@ -1,30 +1,16 @@
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { format, subMonths } from "date-fns"
-import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts"
+import { SpendingChart } from "@/components/SpendingChart"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { db, getAccountId } from "@/lib/db"
-import { formatINR } from "@/lib/money"
 import { computeNetBalances, computeSettlementProgress, computeShares, sumExpenseTransactions } from "@/lib/settlement"
 import { useAuthStore } from "@/stores/auth.store"
 import { groupByCategory, groupByMonth, sumExpenses } from "@/features/expenses/expenses.db"
 import { getGroupsForAccount } from "@/features/groups/groups.db"
 
-const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
 
 export function InsightsPage() {
   const user = useAuthStore((s) => s.user)!
@@ -50,7 +36,8 @@ export function InsightsPage() {
     const filteredPersonal = personalExpenses.filter((e) => e.date >= cutoff)
 
     const personalByCategory = Object.entries(groupByCategory(filteredPersonal)).map(([id, val]) => ({
-      name: categoryMap[id] ?? "Unknown",
+      id,
+      name: categoryMap[id] ?? "Uncategorized",
       value: val / 100,
     }))
 
@@ -72,7 +59,8 @@ export function InsightsPage() {
       for (const tx of expenseTx) {
         const month = tx.transactionDateTime.slice(0, 7)
         monthlySpend[month] = (monthlySpend[month] ?? 0) + tx.amountPaise
-        if (tx.categoryId) categorySpend[tx.categoryId] = (categorySpend[tx.categoryId] ?? 0) + tx.amountPaise
+        const categoryId = tx.categoryId || "uncategorized"
+        categorySpend[categoryId] = (categorySpend[categoryId] ?? 0) + tx.amountPaise
         memberPaid[tx.paidByMemberId] = (memberPaid[tx.paidByMemberId] ?? 0) + tx.amountPaise
       }
 
@@ -107,7 +95,8 @@ export function InsightsPage() {
 
       groupInsights = {
         categoryPie: Object.entries(categorySpend).map(([id, val]) => ({
-          name: categoryMap[id] ?? "Unknown",
+          id,
+          name: categoryMap[id] ?? "Uncategorized",
           value: val / 100,
         })),
         memberStats,
@@ -140,7 +129,7 @@ export function InsightsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Insights</h1>
-        <p className="text-muted-foreground">Personal and group analytics</p>
+        <p className="text-muted-foreground">Personal and split analytics</p>
       </div>
 
       <Card>
@@ -181,12 +170,12 @@ export function InsightsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Group Insights</CardTitle>
-          <CardDescription>Scoped to selected group</CardDescription>
+          <CardTitle>Split Insights</CardTitle>
+          <CardDescription>Scoped to the selected split</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <Label>Group</Label>
+            <Label>Split</Label>
             <Select
               value={selectedGroupId || insights.groups[0]?.id || ""}
               onChange={(e) => setSelectedGroupId(e.target.value)}
@@ -269,7 +258,7 @@ export function InsightsPage() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <InsightChart
                   title="Category Spending"
-                  description={`Last ${dateRangeMonths} months · Total amount per category`}
+                  description="All time · Total expense amounts per category"
                   data={insights.groupInsights.categoryPie}
                   type="pie"
                 />
@@ -307,45 +296,9 @@ function InsightChart({
 }: {
   title: string
   description?: string
-  data: { name: string; value?: number; amount?: number }[]
+  data: { id?: string; name: string; value?: number; amount?: number }[]
   type: "pie" | "bar"
   dataKey?: string
 }) {
-  if (data.length === 0) {
-    return (
-      <div>
-        <p className="text-sm font-medium mb-1">{title}</p>
-        {description && <p className="text-xs text-muted-foreground mb-2">{description}</p>}
-        <p className="text-sm text-muted-foreground h-[200px] flex items-center justify-center">No data</p>
-      </div>
-    )
-  }
-
-  return (
-    <div>
-      <p className="text-sm font-medium mb-1">{title}</p>
-      {description && <p className="text-xs text-muted-foreground mb-2">{description}</p>}
-      <ResponsiveContainer width="100%" height={200}>
-        {type === "pie" ? (
-          <PieChart>
-            <Pie data={data} dataKey={dataKey} nameKey="name" cx="50%" cy="50%" outerRadius={70}>
-              {data.map((_, i) => (
-                <Cell key={i} fill={COLORS[i % COLORS.length]} />
-              ))}
-            </Pie>
-            <Tooltip formatter={(v) => formatINR(Number(v) * 100)} />
-            <Legend />
-          </PieChart>
-        ) : (
-          <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="name" hide />
-            <YAxis />
-            <Tooltip formatter={(v) => `₹${Number(v).toFixed(2)}`} />
-            <Bar dataKey={dataKey} fill="var(--chart-2)" />
-          </BarChart>
-        )}
-      </ResponsiveContainer>
-    </div>
-  )
+  return <SpendingChart title={title} description={description ?? "Select a bar, slice, or label to highlight its amount."} initialMode={type} data={data.map(row => ({ id: row.id ?? row.name, name: row.name, value: (dataKey === "amount" ? row.amount ?? 0 : row.value ?? 0) * 100 }))} />
 }

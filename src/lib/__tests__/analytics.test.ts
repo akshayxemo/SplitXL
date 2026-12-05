@@ -28,5 +28,5 @@ it("assigns repeatable colors by identity instead of display order", () => {
   const original = ["food", "travel", "hotel"].map(id => [id, chartColor(id)])
   const reverse = Object.fromEntries(["hotel", "food", "travel"].map(id => [id, chartColor(id)]))
   for (const [id,color] of original) expect(reverse[id]).toBe(color)
-  expect(new Set(original.map(([, color]) => color)).size).toBeGreaterThan(1)
+  expect(new Set(original.map(([, color]) => color)).size).toBe(3)
 })
