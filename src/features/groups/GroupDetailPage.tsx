@@ -1,3 +1,4 @@
+import { SplitAnalytics } from "@/features/insights/SplitAnalytics"
 import { CalendarDays as ActionCalendarDays, Check as ActionCheck, Eye as ActionEye, Pencil as ActionPencil, Plus as ActionPlus, Save as ActionSave, UserMinus as ActionUserMinus, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useParams, Link } from "react-router-dom"
@@ -43,7 +44,7 @@ export function GroupDetailPage() {
   const { id: groupId } = useParams<{ id: string }>()
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
-  const [tab, setTab] = useState<"expenses" | "members" | "settlements">("expenses")
+  const [tab, setTab] = useState<"expenses" | "members" | "settlements" | "analytics">("expenses")
   const [showExpenseForm, setShowExpenseForm] = useState(false)
   const [showMemberForm, setShowMemberForm] = useState(false)
   const [reviewTx, setReviewTx] = useState<Transaction | null>(null)
@@ -223,13 +224,13 @@ export function GroupDetailPage() {
         </CardContent>
       </Card>
 
-      <div className="flex gap-2 border-b border-border">
-        {(["expenses", "members", "settlements"] as const).map((t) => (
+      <div className="flex gap-1 overflow-x-auto border-b border-border">
+        {(["expenses", "members", "settlements", "analytics"] as const).map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm capitalize ${tab === t ? "border-b-2 border-primary font-medium" : "text-muted-foreground"}`}
+            className={`shrink-0 px-3 py-3 text-sm capitalize ${tab === t ? "border-b-2 border-primary font-medium" : "text-muted-foreground"}`}
           >
             {t}
           </button>
@@ -625,6 +626,8 @@ export function GroupDetailPage() {
           })}
         </div>
       )}
+
+      {tab === "analytics" && <SplitAnalytics group={group} members={data.members} transactions={data.transactions} categories={categories ?? []} />}
 
       {tab === "settlements" && (
         <SettlementsPanel groupId={groupId} members={data.members} transactions={data.transactions} />
