@@ -14,6 +14,7 @@ A modern, feature-rich expense tracker and group expense splitter built as a Pro
 
 - [Architecture and data flows](docs/architecture.md): runtime layers, persistence, calculations, migrations, lifecycle, and verification.
 - [Agent and contributor guide](AGENTS.md): product conventions, data-safety rules, UI standards, and working practices.
+- [Updating the app and PDF reports](docs/updating.md): update without reinstalling, saved-data behavior, and report filenames.
 
 The interface calls shared expense spaces **Splits**. Internal `Group` names and `/groups` routes remain for compatibility.
 
@@ -122,6 +123,8 @@ SplitXL can be installed as a Progressive Web App on supported devices:
 1. Open the app in a supported browser (Chrome, Edge, Safari)
 2. Click the install icon in the address bar
 3. Follow the prompts to add to your home screen
+
+For later app versions, use the update notice or **Settings → App updates → Check for updates**. Save open forms, then select **Update now → Update and reload**. Saved records remain on the device; reinstallation is not needed. See the [update guide](docs/updating.md).
 
 ## 🧪 Testing
 

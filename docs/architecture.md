@@ -1,6 +1,6 @@
 # SplitXL architecture
 
-This document describes the implementation on the UI/reliability branch as of 2026-12-02. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
+This document describes the implementation on the UI/reliability branch as of 2026-12-05. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
 
 ## System overview
 
@@ -123,7 +123,11 @@ Database upgrades are registered in the Dexie constructor. Versions 2–5 use he
 
 JSON export includes the local database collections and account metadata; it is a full backup, not an account-only privacy boundary. The importer parses with Zod, normalizes legacy formats, supports replace/merge, freezes older allocations, validates references, and restores a prior database snapshot on failure. Keep both replace and merge paths in sync with new persistent fields. Personal CSV and generated PDF reports are separate outputs, not full restoration formats.
 
-VitePWA generates an auto-updating Workbox service worker for production. It precaches bundled JS, CSS, fonts, images, and HTML, with `index.html` as the navigation fallback except `/api`. Offline use requires an initial successful load and completed caching. The cache serves app assets; IndexedDB stores the records. Data is tied to the exact origin (scheme, hostname, and port); localhost preview, localhost development, and deployment do not share it. Browser storage removal or eviction can lose data, so backups matter.
+VitePWA generates a Workbox service worker for production with explicit update prompts. `src/lib/app-update.ts` registers it once and exposes transient update state; `AppUpdateNotice` and Settings offer checking, deferral, and confirmed activation. `skipWaiting: false` keeps downloaded updates waiting until requested, while `clientsClaim: true` enables the activated worker to take control and reload app windows. Save open form drafts first. Updating replaces app assets without clearing IndexedDB or localStorage. See [the update guide](updating.md) for rollout and user instructions.
+
+The worker precaches bundled JS, CSS, fonts (including report TTF files), images, and HTML, with `index.html` as the navigation fallback except `/api`. Offline use requires an initial successful load and completed caching. The cache serves app assets; IndexedDB stores the records. Data is tied to the exact origin (scheme, hostname, and port); localhost preview, localhost development, and deployment do not share it. Browser storage removal or eviction can lose data, so backups matter.
+
+PDF documents share `features/reports/ReportLayout.tsx`: branded A4 pages, fixed headers/footers, page numbers, summary cards, and tables. Locally bundled OFL-licensed Noto Sans fonts support INR and accented text without network requests. `report-utils.ts` removes decorative emoji only from exported text and generates subject-specific, timestamped filenames. Reports use existing read-only ledger calculations; JSON backups remain the restoration format. Keep each table heading with its first row and render multi-page samples when changing PDF layout.
 
 ## Verification and maintenance
 

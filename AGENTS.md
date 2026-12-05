@@ -61,6 +61,8 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - Personal expense filters stay behind the compact Filters control. Date modes show only relevant fields; Apply commits the draft and Cancel discards it.
 - Reuse `SpendingChart` and `BudgetMeter` for analytics and budgets. Colors follow stable identities; chart amounts are paise. Category charts compare against the overall split budget, not invented per-category limits.
 - Use `public/brand-mark.svg` as the logo source; keep generated PWA and static manifest icon references aligned.
+- PWA updates must wait for user confirmation before reloading open forms. Preserve IndexedDB/localStorage; follow [the update guide](docs/updating.md) and verify two production builds at a disposable origin.
+- PDF reports share `ReportLayout`; keep embedded fonts precached for offline exports. Strip decorative emoji only in export presentation, retain currency symbols, and render multi-page samples to inspect pagination.
 - Check narrow screens, long names, keyboard focus, light and dark themes, and safe-area spacing. Avoid fixed widths that make titles or action groups overflow.
 
 ## Verification and handoff
