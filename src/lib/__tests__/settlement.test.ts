@@ -49,9 +49,7 @@ describe("settlement engine", () => {
     expect(debts[0].toMemberId).toBe("m1")
   })
 
-  // Feature: splitxl-incremental-changes, Property 5: Settlement progress calculation is consistent
-  // Validates: Requirements 5.4
-  it("settlement progress completionPct equals settledAmount / totalDebt * 100", () => {
+  it("settlement progress reflects recorded payments and the actual outstanding ledger", () => {
     type TestCase = {
       expenseAmounts: number[]
       settlementAmounts: number[]
@@ -62,7 +60,7 @@ describe("settlement engine", () => {
       { expenseAmounts: [], settlementAmounts: [] },
       // Partially settled
       { expenseAmounts: [10000], settlementAmounts: [2500] },
-      // Over-settled (capped at 100)
+      // Legacy overpayment leaves a reverse balance to reconcile.
       { expenseAmounts: [10000], settlementAmounts: [9000] },
       // Multiple expenses, no settlements
       { expenseAmounts: [5000, 8000, 3000], settlementAmounts: [] },
@@ -117,8 +115,7 @@ describe("settlement engine", () => {
         expect(result.completionPct).toBeCloseTo(expectedPct, 5)
       }
 
-      // remainingAmount invariant: max(0, totalDebt - settledAmount)
-      const expectedRemaining = Math.max(0, result.totalDebt - result.settledAmount)
+      const expectedRemaining = simplifyDebts(computeNetBalances(transactions,members)).reduce((sum,debt) => sum + debt.amountPaise,0)
       expect(result.remainingAmount).toBe(expectedRemaining)
 
       // settledAmount = sum of all settlement_payment transaction amounts

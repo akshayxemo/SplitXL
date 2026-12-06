@@ -9,6 +9,7 @@ export async function markSettlementPaid(input: {
   toMemberId: string
   amountPaise: number
   note?: string
+  transactionDateTime?: string
 }): Promise<Transaction> {
   return db.transaction("rw", db.groups, db.groupMembers, db.transactions, async () => {
   const group = await getGroupOrThrow(input.groupId)
@@ -19,20 +20,28 @@ export async function markSettlementPaid(input: {
   if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0 || input.fromMemberId === input.toMemberId) throw new Error("Enter a valid payment.")
   const [members, transactions] = await Promise.all([db.groupMembers.where("groupId").equals(input.groupId).toArray(), db.transactions.where("groupId").equals(input.groupId).toArray()])
   if (transactions.some(t => t.needsSplitReview)) throw new Error("Review older splits before recording a payment.")
-  const debt = simplifyDebts(computeNetBalances(transactions, members)).find(d => d.fromMemberId === input.fromMemberId && d.toMemberId === input.toMemberId)
-  if (!debt || input.amountPaise > debt.amountPaise) throw new Error("Payment exceeds the remaining balance.")
+  if (!members.some(m => m.id === input.fromMemberId) || !members.some(m => m.id === input.toMemberId)) throw new Error("Choose members from this split.")
+  const balances = computeNetBalances(transactions, members)
+  // During a trip, record the actual debtor-to-creditor payment, even if the
+  // simplified suggestions happen to route it through someone else.
+  const remaining = group.status === "active"
+    ? Math.min(-(balances[input.fromMemberId] ?? 0), balances[input.toMemberId] ?? 0)
+    : simplifyDebts(balances).find(d => d.fromMemberId === input.fromMemberId && d.toMemberId === input.toMemberId)?.amountPaise ?? 0
+  if (remaining <= 0 || input.amountPaise > remaining) throw new Error("Payment exceeds the remaining balance. Check who owes and who is owed.")
   const now = new Date().toISOString()
+  const paidAt = input.transactionDateTime ?? now
+  if (Number.isNaN(new Date(paidAt).getTime()) || new Date(paidAt).getTime() > Date.now() + 60000) throw new Error("Choose a valid payment date and time, no later than now.")
   const record: Transaction = {
     id: crypto.randomUUID(),
     groupId: input.groupId,
     type: "settlement_payment",
-    title: "Settlement payment",
+    title: group.status === "active" ? "Member repayment" : "Settlement payment",
     amountPaise: input.amountPaise,
     paidByMemberId: input.fromMemberId,
     settlementFromMemberId: input.fromMemberId,
     settlementToMemberId: input.toMemberId,
-    notes: input.note,
-    transactionDateTime: now,
+    notes: input.note?.trim(),
+    transactionDateTime: new Date(paidAt).toISOString(),
     createdAt: now,
     updatedAt: now,
   }

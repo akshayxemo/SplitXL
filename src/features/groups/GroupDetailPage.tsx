@@ -1,9 +1,10 @@
+import { PaymentDialog } from "@/features/settlements/PaymentDialog"
 import { SplitAnalytics } from "@/features/insights/SplitAnalytics"
 import { CalendarDays as ActionCalendarDays, Check as ActionCheck, Eye as ActionEye, Pencil as ActionPencil, Plus as ActionPlus, Save as ActionSave, UserMinus as ActionUserMinus, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useParams, Link } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ArrowLeftRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -45,6 +46,7 @@ export function GroupDetailPage() {
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
   const [tab, setTab] = useState<"expenses" | "members" | "settlements" | "analytics">("expenses")
+  const [showPaymentForm, setShowPaymentForm] = useState(false)
   const [showExpenseForm, setShowExpenseForm] = useState(false)
   const [showMemberForm, setShowMemberForm] = useState(false)
   const [reviewTx, setReviewTx] = useState<Transaction | null>(null)
@@ -242,7 +244,7 @@ export function GroupDetailPage() {
       {tab === "expenses" && (
         <div className="space-y-4">
           {!locked && group.status !== "archived" && (
-            <Button
+            <div className="flex flex-wrap gap-2"><Button
               onClick={() => {
                 setError(null)
                 setShowExpenseForm(true)
@@ -254,9 +256,10 @@ export function GroupDetailPage() {
               }}
             >
               <ActionPlus /> Add expense
-            </Button>
+            </Button><Button variant="outline" className="border-emerald-500/40 bg-emerald-500/5 text-emerald-800 hover:bg-emerald-500/10 dark:text-emerald-200" disabled={data.transactions.some(t => t.needsSplitReview)} onClick={() => setShowPaymentForm(true)}><ArrowLeftRight />Record repayment</Button></div>
           )}
 
+          {showPaymentForm && <PaymentDialog groupId={groupId} members={data.members} transactions={data.transactions} onClose={() => setShowPaymentForm(false)} />}
           {showExpenseForm && (
             <FocusDialog open={showExpenseForm} onOpenChange={setShowExpenseForm} title={editingTxId ? "Edit expense" : "Add an expense"}>
                 <form onSubmit={handleAddExpense} className="grid gap-3 sm:grid-cols-2">

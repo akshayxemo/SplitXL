@@ -208,21 +208,15 @@ export function computeSettlementProgress(
   transactions: Transaction[],
   members: GroupMember[]
 ): SettlementProgress {
-  // Total debt = sum of all simplified debts derived from balances (before settlements)
-  const expenseAndRefundTx = transactions.filter(
-    (t) => t.type === "expense" || t.type === "refund"
-  )
-  const balancesBeforeSettlements = computeNetBalances(expenseAndRefundTx, members)
-  const debts = simplifyDebts(balancesBeforeSettlements)
-  const totalDebt = debts.reduce((s, d) => s + d.amountPaise, 0)
-
-  // Settled amount = sum of all settlement_payment transactions
+  // New expenses can reverse who owes after an earlier repayment. Always use
+  // today's full ledger for the remaining amount, not gross debt minus payments.
+  const remainingAmount = simplifyDebts(computeNetBalances(transactions, members))
+    .reduce((sum, debt) => sum + debt.amountPaise, 0)
   const settledAmount = transactions
     .filter((t) => t.type === "settlement_payment")
-    .reduce((s, t) => s + t.amountPaise, 0)
-
-  const remainingAmount = Math.max(0, totalDebt - settledAmount)
-  const completionPct = totalDebt === 0 ? 100 : Math.min(100, (settledAmount / totalDebt) * 100)
+    .reduce((sum, t) => sum + t.amountPaise, 0)
+  const totalDebt = remainingAmount + settledAmount
+  const completionPct = totalDebt === 0 ? 100 : settledAmount / totalDebt * 100
 
   return { totalDebt, settledAmount, remainingAmount, completionPct }
 }

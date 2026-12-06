@@ -203,26 +203,26 @@ export function InsightsPage() {
               {/* Settlement Progress Breakdown */}
               <Card className="border-border">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">Settlement Progress</CardTitle>
+                  <CardTitle className="text-base">Repayment progress</CardTitle>
                   <CardDescription>
-                    Settled Amount ÷ Total Debt · All time
+                    Recorded repayments compared with repayments plus today's remaining balances.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <StatBox
-                    label="Total Debt"
+                    label="Repaid + remaining"
                     value={`₹${(insights.groupInsights.settlementProgress.totalDebt / 100).toFixed(2)}`}
                   />
                   <StatBox
-                    label="Settled Amount"
+                    label="Recorded repayments"
                     value={`₹${(insights.groupInsights.settlementProgress.settledAmount / 100).toFixed(2)}`}
                   />
                   <StatBox
-                    label="Remaining Amount"
+                    label="Still owed"
                     value={`₹${(insights.groupInsights.settlementProgress.remainingAmount / 100).toFixed(2)}`}
                   />
                   <StatBox
-                    label="Completion"
+                    label="Repaid portion"
                     value={`${insights.groupInsights.settlementProgress.completionPct.toFixed(0)}%`}
                   />
                 </CardContent>
