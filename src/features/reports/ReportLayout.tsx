@@ -3,6 +3,7 @@ import { Font, Page, Text, View, StyleSheet, Svg, Rect, Path } from "@react-pdf/
 import regularFont from "@/assets/fonts/NotoSans-Regular.ttf?url"
 import boldFont from "@/assets/fonts/NotoSans-Bold.ttf?url"
 import { generatedTime, pdfText } from "@/features/reports/report-utils"
+import type { ReportRecord } from "./report-data"
 
 Font.register({ family: "ReportSans", fonts: [{ src: regularFont, fontWeight: 400 }, { src: boldFont, fontWeight: 700 }] })
 const styles = StyleSheet.create({
@@ -26,7 +27,7 @@ const styles = StyleSheet.create({
   empty: { color: "#727589", paddingVertical: 10, marginBottom: 10 },
 })
 export function ReportText({ children, ...props }: ComponentProps<typeof Text> & { children?: ReactNode }) {
-  return <Text {...props}>{Children.map(children, child => typeof child === "string" ? pdfText(child) : child)}</Text>
+  return <Text {...props}>{Children.map(children, child => typeof child === "string" ? pdfText(child, false) : child)}</Text>
 }
 export function ReportPage({ title, subtitle, generatedAt, children }: { title: string; subtitle: string; generatedAt: string; children: ReactNode }) {
   return <Page size="A4" style={styles.page} wrap>
@@ -54,4 +55,23 @@ export function ReportTable({ title, columns, rows, empty = "No records to show.
     </View>
     {rows.slice(1).map((values,index) => row(values,index + 1))}
   </View>
+}
+
+export function ReportRecords({ records }: { records: ReportRecord[] }) {
+  return <View>
+    <ReportText style={styles.section} minPresenceAhead={70}>Chronological record details</ReportText>
+    {records.length === 0 && <ReportText style={styles.empty}>No records in this period.</ReportText>}
+    {/* Keep ordinary entries intact; unusually long notes may continue on another page. */}
+    {records.map((record,index) => <View key={index} wrap={record.title.length + record.details.reduce((length,d) => length + d.label.length + d.value.length,0) > 1500} style={{ borderBottomWidth: 0.5, borderBottomColor: "#e5e2f0", paddingBottom: 12, marginBottom: 12 }}>
+      <View wrap={false}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}><ReportText style={{ fontWeight: 700, flex: 1 }}>{`${index + 1}. ${record.title}`}</ReportText><ReportText style={{ fontWeight: 700, color: "#5034d5" }}>{record.amount}</ReportText></View>
+        <ReportText style={{ fontSize: 8, color: "#727589", marginTop: 3 }}>{record.date}</ReportText>
+        {record.details.slice(0,1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
+      </View>
+      {record.details.slice(1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
+    </View>)}
+  </View>
+}
+function RecordDetail({ label, value }: { label: string; value: string }) {
+  return <ReportText style={{ fontSize: 8, marginTop: 4 }}><ReportText style={{ color: "#727589" }}>{label}: </ReportText>{value}</ReportText>
 }

@@ -4,6 +4,8 @@ it("removes decorative emoji while preserving currency and readable names", () =
   expect(pdfText("🍔 Food 👨‍👩‍👦" )).toBe("Food")
   expect(pdfText("🇮🇳 Travel — ₹1,200.50")).toBe("Travel - ₹1,200.50")
   expect(pdfText("Café · José")).toBe("Café · José")
+  expect(pdfText(": ", false)).toBe(": ")
+  expect(pdfText(" ₹1,200.50 | ", false)).toBe(" ₹1,200.50 | ")
 })
 it("names downloads by brand, type, subject and local timestamp with offset", () => {
   const now = new Date(2026, 11, 5, 15, 4, 2)

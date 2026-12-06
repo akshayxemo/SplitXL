@@ -1,4 +1,4 @@
-import { reportFilename, reportDateTime } from "@/features/reports/report-utils"
+import { reportFilename } from "@/features/reports/report-utils"
 import { Input } from "@/components/ui/input"
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -10,12 +10,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { db, getAccountId } from "@/lib/db"
-import { formatINR } from "@/lib/money"
 import { useAuthStore } from "@/stores/auth.store"
-import { formatCategoryLabel, getCategoryMap } from "@/features/categories/categories.db"
-import { groupByCategory, sumExpenses } from "@/features/expenses/expenses.db"
-import { getGroupsForAccount, sumGroupExpenses } from "@/features/groups/groups.db"
-import { computeNetBalances, getMemberDisplayName, simplifyDebts } from "@/lib/settlement"
+import { getCategoryMap } from "@/features/categories/categories.db"
+import { getGroupsForAccount } from "@/features/groups/groups.db"
+import { buildPersonalReport, buildGroupReport } from "./report-data"
 import { getGroupTransactions } from "@/features/transactions/transactions.db"
 import { PersonalReportDocument } from "@/features/reports/PersonalReportDocument"
 import { GroupReportDocument } from "@/features/reports/GroupReportDocument"
@@ -27,6 +25,7 @@ export function ReportsPage() {
   const [exportError, setExportError] = useState("")
   const [reportType, setReportType] = useState<"personal" | "group">("personal")
   const [selectedGroupId, setSelectedGroupId] = useState("")
+  const [personalPeriod, setPersonalPeriod] = useState<"month" | "all">("month")
   const [month, setMonth] = useState(format(new Date(), "yyyy-MM"))
 
   const groups = useLiveQuery(() => getGroupsForAccount(accountId), [accountId])
@@ -34,33 +33,17 @@ export function ReportsPage() {
   const reportData = useLiveQuery(async () => {
     if (reportType === "personal") {
       const [y, m] = month.split("-").map(Number)
-      const start = format(startOfMonth(new Date(y, m - 1)), "yyyy-MM-dd")
-      const end = format(endOfMonth(new Date(y, m - 1)), "yyyy-MM-dd")
+      if (personalPeriod === "month" && (!y || !m || m < 1 || m > 12)) return null
+      const start = personalPeriod === "month" ? format(startOfMonth(new Date(y, m - 1)), "yyyy-MM-dd") : ""
+      const end = personalPeriod === "month" ? format(endOfMonth(new Date(y, m - 1)), "yyyy-MM-dd") : ""
 
       const expenses = await db.personalExpenses
         .where("ownerAccountId")
         .equals(accountId)
-        .filter((e) => e.date >= start && e.date <= end)
+        .filter((e) => personalPeriod === "all" || (e.date >= start && e.date <= end))
         .toArray()
       const categoryMap = await getCategoryMap()
-      const byCategory = groupByCategory(expenses)
-      const categoryBreakdown = Object.entries(byCategory).map(([id, amount]) => ({
-        name: categoryMap[id] ? formatCategoryLabel(categoryMap[id]) : "Uncategorized",
-        amount: formatINR(amount),
-      }))
-      return {
-        type: "personal" as const,
-        title: `Personal Report — ${month}`,
-        total: formatINR(sumExpenses(expenses)),
-        expenseCount: expenses.length,
-        categoryBreakdown,
-        expenses: expenses.map((e) => ({
-          title: e.title,
-          date: reportDateTime(e.transactionDateTime),
-          category: categoryMap[e.categoryId] ? formatCategoryLabel(categoryMap[e.categoryId]) : "Uncategorized",
-          amount: formatINR(e.amountPaise),
-        })),
-      }
+      return buildPersonalReport(expenses, categoryMap, personalPeriod === "all" ? "All history" : month)
     }
 
     if (!selectedGroupId) return null
@@ -74,58 +57,8 @@ export function ReportsPage() {
       getCategoryMap(),
     ])
 
-    const activeMembers = members
-    const balances = computeNetBalances(transactions, activeMembers)
-    const outstanding = simplifyDebts(balances)
-
-    const expenses = transactions.filter((t) => t.type === "expense")
-    const refunds = transactions.filter((t) => t.type === "refund")
-    const settlements = transactions.filter((t) => t.type === "settlement_payment")
-
-    const categoryTotals: Record<string, number> = {}
-    for (const e of expenses) {
-      const id = e.categoryId || "uncategorized"
-      categoryTotals[id] = (categoryTotals[id] ?? 0) + e.amountPaise
-    }
-
-    return {
-      type: "group" as const,
-      title: `Split Report - ${group.name} (Full History)`,
-      needsReview: transactions.some(t => t.needsSplitReview),
-      groupName: group.name,
-      total: formatINR(sumGroupExpenses(transactions)),
-      expenseCount: expenses.length,
-      refundCount: refunds.length,
-      budget: group.budgetPaise ? formatINR(group.budgetPaise) : "Not set",
-      categoryBreakdown: Object.entries(categoryTotals).map(([id, amount]) => ({
-        name: categoryMap[id] ? formatCategoryLabel(categoryMap[id]) : "Uncategorized",
-        amount: formatINR(amount),
-      })),
-      settlements: outstanding.map((d) => ({
-        from: getMemberDisplayName(activeMembers, d.fromMemberId),
-        to: getMemberDisplayName(activeMembers, d.toMemberId),
-        amount: formatINR(d.amountPaise),
-      })),
-      settlementHistory: settlements.map((s) => ({
-        from: getMemberDisplayName(activeMembers, s.settlementFromMemberId ?? s.paidByMemberId),
-        to: getMemberDisplayName(activeMembers, s.settlementToMemberId ?? ""),
-        amount: formatINR(s.amountPaise),
-        date: reportDateTime(s.transactionDateTime),
-      })),
-      expenses: expenses.map((e) => ({
-        title: e.title,
-        date: reportDateTime(e.transactionDateTime),
-        amount: formatINR(e.amountPaise),
-        paidBy: getMemberDisplayName(activeMembers, e.paidByMemberId),
-        category: e.categoryId && categoryMap[e.categoryId] ? formatCategoryLabel(categoryMap[e.categoryId]) : "—",
-      })),
-      refunds: refunds.map((r) => ({
-        title: r.title,
-        date: reportDateTime(r.transactionDateTime),
-        amount: formatINR(r.amountPaise),
-      })),
-    }
-  }, [reportType, selectedGroupId, month, accountId])
+    return buildGroupReport(group, members, transactions, categoryMap)
+  }, [reportType, selectedGroupId, month, accountId, personalPeriod])
 
   async function downloadPdf() {
     if (!reportData || downloading) return
@@ -140,7 +73,7 @@ export function ReportsPage() {
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement("a")
       anchor.href = url
-      anchor.download = reportFilename(reportData.type, reportData.type === "personal" ? month : reportData.groupName, generated)
+      anchor.download = reportFilename(reportData.type, reportData.type === "personal" ? personalPeriod === "all" ? "all-history" : month : reportData.groupName, generated)
       anchor.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch { setExportError("Could not generate the PDF. Please try again. Your records have not changed.") }
@@ -174,16 +107,18 @@ export function ReportsPage() {
       <Card size="sm">
         <CardContent className="grid gap-3 py-4 sm:grid-cols-3">
           <div>
-            <Label>Report Type</Label>
-            <Select value={reportType} onChange={(e) => setReportType(e.target.value as "personal" | "group")} className="bg-background">
+            <Label htmlFor="report-type">Report Type</Label>
+            <Select id="report-type" value={reportType} onChange={(e) => setReportType(e.target.value as "personal" | "group")} className="bg-background">
               <option value="personal">Personal</option>
               <option value="group">Split (Full History)</option>
             </Select>
           </div>
-          {reportType === "personal" && (
+          {reportType === "personal" && <div><Label htmlFor="report-period">Period</Label><Select id="report-period" value={personalPeriod} onChange={e => setPersonalPeriod(e.target.value as "month" | "all")}><option value="month">Selected month</option><option value="all">All history</option></Select></div>}
+          {reportType === "personal" && personalPeriod === "month" && (
             <div>
-              <Label>Month</Label>
+              <Label htmlFor="report-month">Month</Label>
               <Input
+                id="report-month"
                 type="month"
                 value={month}
                 onChange={(e) => setMonth(e.target.value)}
@@ -192,8 +127,8 @@ export function ReportsPage() {
           )}
           {reportType === "group" && (
             <div>
-              <Label>Split</Label>
-              <Select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="bg-background">
+              <Label htmlFor="report-split">Split</Label>
+              <Select id="report-split" value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="bg-background">
                 <option value="">Select split...</option>
                 {(groups ?? []).map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
@@ -221,12 +156,7 @@ export function ReportsPage() {
                   <p key={c.name} className="text-sm">{c.name}: {c.amount}</p>
                 ))}
               </div>
-              <div>
-                <h3 className="font-medium mb-2">Expenses</h3>
-                {reportData.expenses.map((e, i) => (
-                  <p key={i} className="text-sm">{e.date} — {e.title} ({e.category}): {e.amount}</p>
-                ))}
-              </div>
+              <RecordPreview records={reportData.records} />
             </CardContent>
           </Card>
         ) : (
@@ -236,6 +166,8 @@ export function ReportsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <p>Total: {reportData.total} · Budget: {reportData.budget}</p>
+              {reportData.metadata.map(item => <p key={item.label} className="text-sm"><span className="text-muted-foreground">{item.label}:</span> {item.value}</p>)}
+              <div><h3 className="mb-2 font-medium">Members</h3>{reportData.members.map((m,i) => <div key={i} className="border-b py-2 text-sm"><p className="font-semibold">{m.name}</p><p>Paid: {m.paid} · Own share: {m.share} · {m.balance}</p><p className="text-muted-foreground">Repayments sent: {m.sent} · Received: {m.received} · Expense refunds: {m.refunds}</p></div>)}</div>
               <p>{reportData.expenseCount} expenses · {reportData.refundCount} refunds</p>
               <div>
                 <h3 className="font-medium mb-2">Category Analysis</h3>
@@ -245,7 +177,7 @@ export function ReportsPage() {
               </div>
               <div>
                 <h3 className="font-medium mb-2">Outstanding Settlements</h3>
-                {reportData.settlements.length === 0 ? (
+                {reportData.needsReview ? <p className="text-sm text-destructive">Review flagged shares to confirm balances.</p> : reportData.settlements.length === 0 ? (
                   <p className="text-sm text-muted-foreground">All settled</p>
                 ) : (
                   reportData.settlements.map((s, i) => (
@@ -259,24 +191,15 @@ export function ReportsPage() {
                   <p key={i} className="text-sm">{s.date}: {s.from} → {s.to}: {s.amount}</p>
                 ))}
               </div>
-              <div>
-                <h3 className="font-medium mb-2">Expenses</h3>
-                {reportData.expenses.map((e, i) => (
-                  <p key={i} className="text-sm">{e.date} — {e.title} ({e.category}, paid by {e.paidBy}): {e.amount}</p>
-                ))}
-              </div>
-              {reportData.refunds.length > 0 && (
-                <div>
-                  <h3 className="font-medium mb-2">Refunds</h3>
-                  {reportData.refunds.map((r, i) => (
-                    <p key={i} className="text-sm">{r.date} — {r.title}: {r.amount}</p>
-                  ))}
-                </div>
-              )}
+              <RecordPreview records={reportData.records} />
             </CardContent>
           </Card>
         )}
       </div>
     </div>
   )
+}
+
+function RecordPreview({ records }: { records: import("./report-data").ReportRecord[] }) {
+  return <section><h3 className="mb-3 font-semibold">Chronological record details</h3><div className="space-y-4">{records.length === 0 && <p className="text-sm text-muted-foreground">No records in this period.</p>}{records.map((record,i) => <article key={i} className="break-words rounded-xl border p-4 text-sm"><div className="flex flex-wrap justify-between gap-2 font-semibold"><span>{record.title}</span><span>{record.amount}</span></div><p className="my-2 text-muted-foreground">{record.date}</p><dl className="space-y-1">{record.details.map(detail => <div key={detail.label}><dt className="inline text-muted-foreground">{detail.label}: </dt><dd className="inline whitespace-pre-wrap">{detail.value}</dd></div>)}</dl></article>)}</div></section>
 }
