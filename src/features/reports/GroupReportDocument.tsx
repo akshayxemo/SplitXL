@@ -23,7 +23,7 @@ interface GroupReportData {
 }
 export function GroupReportDocument({ data, generatedAt = new Date().toISOString() }: { data: GroupReportData; generatedAt?: string }) {
   return <Document title={pdfText(data.title)} author="SplitXL" creator="SplitXL" subject="Shared split expense report">
-    <ReportPage title="Split expense report" subtitle={`${data.groupName} | Full history`} generatedAt={generatedAt}>
+    <ReportPage reportType="SHARED SPLIT REPORT" title={data.groupName} subtitle="Full history" generatedAt={generatedAt}>
       <ReportSummary items={[{ label: "TOTAL SPENDING", value: data.total }, { label: "BUDGET", value: data.budget }, { label: "EXPENSES / REFUNDS", value: `${data.expenseCount} / ${data.refundCount ?? 0}` }]} />
       {(data.metadata ?? []).map(item => <ReportText key={item.label} style={{ fontSize: 8, marginBottom: 5 }}>{item.label}: {item.value}</ReportText>)}
       {data.paymentTotal && <ReportText style={{ fontSize: 8, color: "#727589", marginTop: 7, marginBottom: 12 }}>Member repayments: {data.paymentTotal} | Expense refunds: {data.refundTotal ?? "-"}. These are separate from total spending and budget use. Member shares below account for expense refunds; balances also include repayments.</ReportText>}

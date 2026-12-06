@@ -13,8 +13,10 @@ const styles = StyleSheet.create({
   wordmark: { fontSize: 18, fontWeight: 700, color: "#5034d5" },
   subtitle: { fontSize: 8, color: "#727589" },
   footer: { position: "absolute", bottom: 24, left: 36, right: 36, borderTopWidth: 1, borderTopColor: "#e5e2f0", paddingTop: 9, flexDirection: "row", justifyContent: "space-between", color: "#727589", fontSize: 7 },
-  title: { fontSize: 22, fontWeight: 700, color: "#28223e", marginBottom: 5 },
-  description: { color: "#727589", marginBottom: 17, fontSize: 10 },
+  identity: { backgroundColor: "#f6f3ff", borderLeftWidth: 4, borderLeftColor: "#5034d5", borderRadius: 7, padding: 16, marginBottom: 18 },
+  reportType: { fontSize: 8, fontWeight: 700, letterSpacing: 1, color: "#5034d5", marginBottom: 8 },
+  title: { fontSize: 26, fontWeight: 700, color: "#28223e", marginBottom: 6 },
+  description: { color: "#51466e", fontSize: 10 },
   summary: { flexDirection: "row", gap: 9, marginBottom: 20 },
   stat: { flex: 1, borderRadius: 8, padding: 12, backgroundColor: "#f3f0ff" },
   label: { color: "#6d6486", fontSize: 8, marginBottom: 5 },
@@ -29,13 +31,17 @@ const styles = StyleSheet.create({
 export function ReportText({ children, ...props }: ComponentProps<typeof Text> & { children?: ReactNode }) {
   return <Text {...props}>{Children.map(children, child => typeof child === "string" ? pdfText(child, false) : child)}</Text>
 }
-export function ReportPage({ title, subtitle, generatedAt, children }: { title: string; subtitle: string; generatedAt: string; children: ReactNode }) {
+export function ReportPage({ reportType, title, subtitle, generatedAt, children }: { reportType: string; title: string; subtitle: string; generatedAt: string; children: ReactNode }) {
   return <Page size="A4" style={styles.page} wrap>
     <View style={styles.header} fixed>
       <View style={styles.brand}><Svg width={32} height={32} viewBox="0 0 512 512"><Rect width={512} height={512} rx={105} fill="#5034d5" /><Path d="M332 164H216c-31 0-52 18-52 44s21 44 52 44h24" fill="none" stroke="#ffffff" strokeWidth={34} strokeLinecap="round" /><Path d="M180 348h116c31 0 52-18 52-44s-21-44-52-44h-24" fill="none" stroke="#b5f3df" strokeWidth={34} strokeLinecap="round" /></Svg><View><Text style={styles.wordmark}>SplitXL</Text><Text style={styles.subtitle}>Clear records. Easy splits.</Text></View></View>
       <View style={{ maxWidth: 230, alignItems: "flex-end" }}><Text style={styles.subtitle}>GENERATED</Text><ReportText style={{ fontSize: 8, marginTop: 4 }}>{generatedTime(generatedAt)}</ReportText></View>
     </View>
-    <ReportText style={styles.title}>{title}</ReportText><ReportText style={styles.description}>{subtitle}</ReportText>
+    <View style={styles.identity} wrap={false}>
+      <ReportText style={styles.reportType}>{reportType}</ReportText>
+      <ReportText style={styles.title}>{title}</ReportText>
+      <ReportText style={styles.description}>{subtitle}</ReportText>
+    </View>
     {children}
     <View style={styles.footer} fixed><Text>SplitXL | Private expense records</Text><Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} /></View>
   </Page>
