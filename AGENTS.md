@@ -64,7 +64,7 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - Use `public/brand-mark.svg` as the logo source; keep generated PWA and static manifest icon references aligned.
 - PWA updates must wait for user confirmation before reloading open forms. Preserve IndexedDB/localStorage; follow [the update guide](docs/updating.md) and verify two production builds at a disposable origin.
 - PDF reports share `ReportLayout`; keep embedded fonts precached for offline exports. Strip decorative emoji only in export presentation, retain currency symbols, and render multi-page samples to inspect pagination.
-- Keep PDF and printable preview data aligned through `report-data.ts`. Include saved notes, allocations, member/payment summaries and timestamps; never reconstruct deleted/previous versions or invent per-member budgets. See [repayments and reports](docs/repayments-and-reports.md).
+- Keep PDF and printable preview data aligned through `report-data.ts`. Include saved notes, allocations, member/payment summaries and transaction dates; omit internal IDs and per-record audit timestamps from shareable reports; never reconstruct deleted/previous versions or invent per-member budgets. See [repayments and reports](docs/repayments-and-reports.md).
 - Check narrow screens, long names, keyboard focus, light and dark themes, and safe-area spacing. Avoid fixed widths that make titles or action groups overflow.
 
 ## Verification and handoff

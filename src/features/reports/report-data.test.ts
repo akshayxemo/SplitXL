@@ -21,8 +21,8 @@ it("includes every saved split record, former member, allocation, note, payment 
   expect(report.records[0].details).toContainEqual({ label: "Notes", value: "Booking reference ABC" })
   expect(report.records[1].details).toContainEqual({ label: "From / to", value: "Sam to Alex" })
   expect(report.records[1].details).toContainEqual({ label: "Notes", value: "UPI 123" })
-  expect(report.records[2].details).toContainEqual({ label: "Refund of", value: "Hotel (expense)" })
-  expect(report.records.every(r => r.details.some(d => d.label === "Record ID") && r.details.some(d => d.label === "Recorded") && r.details.some(d => d.label === "Last updated"))).toBe(true)
+  expect(report.records[2].details).toContainEqual({ label: "Refund of", value: "Hotel" })
+  expect(report.records.every(r => r.date && !r.details.some(d => ["Record ID", "Recorded", "Last updated"].includes(d.label)))).toBe(true)
 })
 it("does not present uncertain saved allocations as final balances", () => {
   const report = buildGroupReport(group,members,[{ ...transactions[0], needsSplitReview: true }],{})
@@ -37,4 +37,21 @@ it("keeps personal reports separate with notes, per-expense budgets and timestam
   expect(report.records[0].details).toContainEqual({ label: "Notes", value: "Weekly shop" })
   expect(report.records[0].details).toContainEqual({ label: "Expense budget", value: "₹200.00" })
   expect(report).not.toHaveProperty("members")
+})
+
+it("excludes internal IDs from personal and shared report data, including missing-member and refund fallbacks", () => {
+  const privateId = "internal-transaction-428715"
+  const unknownMember = "internal-member-763285"
+  const report = buildGroupReport(group,members,[
+    { ...transactions[0], id: privateId, paidByMemberId: unknownMember, allocatedShares: { [unknownMember]: 400000 } },
+    { ...transactions[2], refundOfTransactionId: privateId },
+    { ...transactions[1], settlementToMemberId: unknownMember },
+  ],{})
+  const output = JSON.stringify(report)
+  expect(output).not.toContain(privateId)
+  expect(output).not.toContain(unknownMember)
+  expect(output).not.toContain("Record ID")
+  expect(output).toContain("Unknown member")
+  const personal = buildPersonalReport([{ id: privateId, ownerAccountId: unknownMember, title: "Lunch", amountPaise: 100, categoryId: "internal-category-83627", date: "2024-01-01", transactionDateTime: now, createdAt: now, updatedAt: now }],{},"All history")
+  expect(JSON.stringify(personal)).not.toContain("internal-")
 })

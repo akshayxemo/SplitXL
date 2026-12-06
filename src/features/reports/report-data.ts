@@ -1,5 +1,5 @@
 import type { Category, Group, GroupMember, PersonalExpense, Transaction } from "@/lib/db"
-import { computeNetBalances, computeShares, getMemberDisplayName, simplifyDebts } from "@/lib/settlement"
+import { computeNetBalances, computeShares, simplifyDebts } from "@/lib/settlement"
 import { formatINR } from "@/lib/money"
 import { statusLabel } from "@/lib/group-guards"
 import { reportDateTime } from "./report-utils"
@@ -11,13 +11,11 @@ export interface ReportRecord {
   amount: string
   details: { label: string; value: string }[]
 }
+const splitLabels = { equal_all: "Equal - everyone", equal_selected: "Equal - selected members", manual: "Exact amounts", percentage: "Percentage" }
+const splitLabel = (method: Transaction["splitMethod"]) => method ? splitLabels[method] : "Not specified"
 const sum = (transactions: Transaction[]) => transactions.reduce((total, tx) => total + tx.amountPaise, 0)
 const categoryName = (id: string | undefined, categories: Record<string, Category>) => id && categories[id] ? formatCategoryLabel(categories[id]) : "Uncategorized"
-const auditDetails = (record: PersonalExpense | Transaction) => [
-  { label: "Record ID", value: record.id },
-  { label: "Recorded", value: reportDateTime(record.createdAt) },
-  { label: "Last updated", value: reportDateTime(record.updatedAt) },
-]
+
 
 export function buildPersonalReport(expenses: PersonalExpense[], categories: Record<string, Category>, period: string) {
   const categoryTotals: Record<string, number> = {}
@@ -31,13 +29,13 @@ export function buildPersonalReport(expenses: PersonalExpense[], categories: Rec
     records: ordered.map(e => ({ title: e.title, date: reportDateTime(e.transactionDateTime), amount: formatINR(e.amountPaise), details: [
       { label: "Category", value: categoryName(e.categoryId,categories) },
       ...(e.budgetPaise != null ? [{ label: "Expense budget", value: formatINR(e.budgetPaise) }] : []),
-      ...(e.notes ? [{ label: "Notes", value: e.notes }] : []), ...auditDetails(e),
+      ...(e.notes ? [{ label: "Notes", value: e.notes }] : []),
     ] })),
   }
 }
 
 export function buildGroupReport(group: Group, members: GroupMember[], transactions: Transaction[], categories: Record<string, Category>) {
-  const name = (id: string) => getMemberDisplayName(members, id)
+  const name = (id: string) => members.find(member => member.id === id)?.displayName ?? "Unknown member"
   const expenses = transactions.filter(t => t.type === "expense")
   const refunds = transactions.filter(t => t.type === "refund")
   const payments = transactions.filter(t => t.type === "settlement_payment")
@@ -77,18 +75,19 @@ export function buildGroupReport(group: Group, members: GroupMember[], transacti
     refunds: refunds.map(t => ({ title: t.title, date: reportDateTime(t.transactionDateTime), amount: formatINR(t.amountPaise) })),
     records: [...transactions].sort((a,b) => a.transactionDateTime.localeCompare(b.transactionDateTime) || a.createdAt.localeCompare(b.createdAt)).map(t => {
       const details = t.type === "settlement_payment" ? [
-        { label: "Type", value: "Member repayment / settlement payment" },
+        { label: "Type", value: "Repayment" },
         { label: "From / to", value: `${name(t.settlementFromMemberId ?? t.paidByMemberId)} to ${name(t.settlementToMemberId ?? "")}` },
       ] : [
         { label: "Type", value: t.type === "refund" ? "Expense refund" : "Expense" },
         { label: t.type === "refund" ? "Received by" : "Paid by", value: name(t.paidByMemberId) },
-        { label: "Category / split", value: `${categoryName(t.categoryId,categories)} | ${(t.splitData?.method ?? t.splitMethod ?? "Unknown").replace(/_/g," ")}` },
+        { label: "Category", value: categoryName(t.categoryId,categories) },
+        { label: "Split", value: splitLabel(t.splitData?.method ?? t.splitMethod) },
         { label: "Allocated shares", value: t.needsSplitReview ? "Needs review - saved allocation is unresolved" : Object.entries(computeShares(t,members)).map(([id,amount]) => `${name(id)}: ${formatINR(amount)}`).join("; ") || "No allocated amount" },
         ...(t.splitData?.method === "equal_selected" ? [{ label: "Selected members", value: t.splitData.memberIds.map(name).join("; ") }] : []),
         ...(t.splitData?.method === "percentage" ? [{ label: "Percentages", value: Object.entries(t.splitData.shares).map(([id,pct]) => `${name(id)}: ${pct}%`).join("; ") }] : []),
-        ...(t.refundOfTransactionId ? [{ label: "Refund of", value: `${transactions.find(tx => tx.id === t.refundOfTransactionId)?.title ?? "Original record"} (${t.refundOfTransactionId})` }] : []),
+        ...(t.refundOfTransactionId ? [{ label: "Refund of", value: transactions.find(tx => tx.id === t.refundOfTransactionId)?.title ?? "Original expense unavailable" }] : []),
       ]
-      return { title: t.title, date: reportDateTime(t.transactionDateTime), amount: formatINR(t.amountPaise), details: [...details, ...(t.notes ? [{ label: "Notes", value: t.notes }] : []), ...auditDetails(t)] }
+      return { title: t.title, date: reportDateTime(t.transactionDateTime), amount: formatINR(t.amountPaise), details: [...details, ...(t.notes ? [{ label: "Notes", value: t.notes }] : [])] }
     }),
   }
 }

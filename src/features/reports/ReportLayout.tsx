@@ -59,19 +59,32 @@ export function ReportTable({ title, columns, rows, empty = "No records to show.
 
 export function ReportRecords({ records }: { records: ReportRecord[] }) {
   return <View>
-    <ReportText style={styles.section} minPresenceAhead={70}>Chronological record details</ReportText>
+    <ReportText style={styles.section} minPresenceAhead={110}>Chronological records</ReportText>
     {records.length === 0 && <ReportText style={styles.empty}>No records in this period.</ReportText>}
-    {/* Keep ordinary entries intact; unusually long notes may continue on another page. */}
-    {records.map((record,index) => <View key={index} wrap={record.title.length + record.details.reduce((length,d) => length + d.label.length + d.value.length,0) > 1500} style={{ borderBottomWidth: 0.5, borderBottomColor: "#e5e2f0", paddingBottom: 12, marginBottom: 12 }}>
-      <View wrap={false}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}><ReportText style={{ fontWeight: 700, flex: 1 }}>{`${index + 1}. ${record.title}`}</ReportText><ReportText style={{ fontWeight: 700, color: "#5034d5" }}>{record.amount}</ReportText></View>
-        <ReportText style={{ fontSize: 8, color: "#727589", marginTop: 3 }}>{record.date}</ReportText>
-        {record.details.slice(0,1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
+    {records.map((record,index) => {
+      const type = record.details.find(detail => detail.label === "Type")?.value
+      const details = record.details.filter(detail => detail.label !== "Type")
+      const isReturn = type === "Repayment" || type === "Expense refund"
+      return <View key={index} wrap={record.title.length + details.reduce((length,d) => length + d.label.length + d.value.length,0) > 1500} style={{ borderWidth: 0.5, borderColor: "#e5e2f0", borderLeftWidth: 3, borderLeftColor: isReturn ? "#168364" : "#5034d5", borderRadius: 6, padding: 12, marginBottom: 12 }}>
+        <View wrap={false}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+            <ReportText style={{ fontWeight: 700, fontSize: 11, flex: 1 }}>{record.title}</ReportText>
+            <ReportText style={{ fontWeight: 700, fontSize: 11, color: isReturn ? "#168364" : "#5034d5" }}>{record.amount}</ReportText>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, marginBottom: 7 }}>
+            {type && <ReportText style={{ fontSize: 8, color: isReturn ? "#11654e" : "#5034d5", backgroundColor: isReturn ? "#eaf7f1" : "#f3f0ff", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 3 }}>{type}</ReportText>}
+            <ReportText style={{ fontSize: 8, color: "#727589" }}>{record.date}</ReportText>
+          </View>
+          {details.slice(0,1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
+        </View>
+        {details.slice(1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
       </View>
-      {record.details.slice(1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
-    </View>)}
+    })}
   </View>
 }
 function RecordDetail({ label, value }: { label: string; value: string }) {
-  return <ReportText style={{ fontSize: 8, marginTop: 4 }}><ReportText style={{ color: "#727589" }}>{label}: </ReportText>{value}</ReportText>
+  return <View style={{ flexDirection: "row", gap: 10, marginTop: 5 }}>
+    <ReportText style={{ fontSize: 8, color: "#727589", width: 80 }}>{label}</ReportText>
+    <ReportText style={{ fontSize: 9, flex: 1 }}>{value}</ReportText>
+  </View>
 }

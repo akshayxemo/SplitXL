@@ -21,8 +21,10 @@ Shared split reports cover full history:
 - Split name, type, description, status, creation/settlement dates, shared budget, spending totals, and category totals.
 - Current and former members: expenses paid, allocated own shares (net of expense refunds), repayments sent/received, expense refunds received, and current balances.
 - Who should pay whom next, plus dated payment history.
-- A chronological record of every expense, expense refund, and repayment: amount, payer or sender/recipient, category, split method, saved allocated shares (including zero shares), percentage/selected-member instructions where present, notes, linked original refund record, record ID, and recorded/updated timestamps.
+- A chronological record of every expense, expense refund, and repayment: amount, payer or sender/recipient, category, split method, saved allocated shares (including zero shares), percentage/selected-member instructions where present, notes, original refunded expense by title, and transaction date/time.
 
-Personal reports offer **Selected month** or **All history** and include totals, categories, every expense, notes, saved per-expense budgets, record IDs, and timestamps. Member/settlement sections apply only to shared splits. Shared budgets are the existing split budget; there is no separate per-member budget model.
+Personal reports offer **Selected month** or **All history** and include totals, categories, every expense, notes, saved per-expense budgets, and transaction date/time. Member/settlement sections apply only to shared splits. Shared budgets are the existing split budget; there is no separate per-member budget model.
 
 Reports show the records currently retained in local storage. The app does not retain deleted transactions or previous edited versions, so a report cannot reconstruct those. Flagged allocations remain visibly unresolved rather than being presented as confirmed balances. Decorative emoji are removed only in PDF presentation; saved descriptions and notes remain unchanged.
+
+Shareable reports omit internal record/member identifiers and per-record creation/edit timestamps. Each record shows the transaction date/time, people, amount, allocation and any saved notes. User-entered notes remain included.
