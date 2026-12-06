@@ -39,6 +39,7 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - New and edited expenses/refunds must store `allocatedShares`. Their sum must equal the transaction amount. Membership changes must not redistribute historical expenses.
 - Include former members when calculating or displaying historical balances and reports. Use active members for ordinary new expense entry.
 - Refunds reverse expense balance effects. Settlement payments change balances without becoming spending.
+- Active splits allow member repayments through the existing `settlement_payment` type without locking expenses or marking the split settled. Validate sender/recipient against current net debt/credit. Keep final settlement's payment cap and completion behavior intact; cancellation considers payments recorded since that settlement started.
 - Keep payment validation and its write in one Dexie transaction; simultaneous submissions must not overpay a balance.
 - Enforce lifecycle rules in the data helpers, not only through disabled buttons. Do not unlock ordinary editing to repair a flagged record.
 - Use `reviewTransactionAllocation` for flagged historical allocations. It supports former members and preserves payment history. `addHistoricalMemberForReview` creates an inactive historical participant only while a review is pending.
@@ -63,6 +64,7 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - Use `public/brand-mark.svg` as the logo source; keep generated PWA and static manifest icon references aligned.
 - PWA updates must wait for user confirmation before reloading open forms. Preserve IndexedDB/localStorage; follow [the update guide](docs/updating.md) and verify two production builds at a disposable origin.
 - PDF reports share `ReportLayout`; keep embedded fonts precached for offline exports. Strip decorative emoji only in export presentation, retain currency symbols, and render multi-page samples to inspect pagination.
+- Keep PDF and printable preview data aligned through `report-data.ts`. Include saved notes, allocations, member/payment summaries and timestamps; never reconstruct deleted/previous versions or invent per-member budgets. See [repayments and reports](docs/repayments-and-reports.md).
 - Check narrow screens, long names, keyboard focus, light and dark themes, and safe-area spacing. Avoid fixed widths that make titles or action groups overflow.
 
 ## Verification and handoff

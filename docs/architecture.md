@@ -1,6 +1,6 @@
 # SplitXL architecture
 
-This document describes the implementation on the UI/reliability branch as of 2026-12-05. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
+This document describes the implementation on the UI/reliability branch as of 2026-12-06. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
 
 ## System overview
 
@@ -109,7 +109,9 @@ Spending totals and balances are different concepts. `sumGroupExpenses` and `sum
 | `settled` | Ordinary mutations locked; settlement complete |
 | `archived` | Hidden from normal lists; ordinary expense/member changes blocked; can be restored |
 
-Starting settlement checks review flags. If no debt remains, it immediately marks the split settled. Payments are validated and written atomically, cannot exceed the suggested remaining balance, and trigger completion detection. Cancelling settlement is allowed only before any payment records exist. Archiving or deleting during settlement is blocked. Restoring an archived split sets it active.
+Starting settlement checks review flags. If no debt remains, it immediately marks the split settled. Payments are validated and written atomically. Active splits accept actual debtor-to-creditor repayments, capped by both current net balances; settling splits retain the simplified suggested-payment cap. Both include former members and block unresolved history. Payments store their actual date/time and optional note using the existing transaction fields, without a schema change. Completion detection only closes a split already in settlement, so a fully repaid active trip stays open. Cancellation checks payment creation timestamps against `settlementStartedAt` inside a transaction: earlier trip repayments do not prevent cancellation, while payments recorded during final settlement do. Archiving or deleting during settlement is blocked. Restoring an archived split sets it active.
+
+`PaymentDialog` is reused for active repayments and final settlement payments. Each action mounts a fresh draft. The expense timeline includes green repayment/refund entries ordered by transaction time and then recording time. Spending and budget calculations still count expenses only. Settlement progress derives remaining debt from the full ledger, with recorded payments reported separately; later expenses can reverse a previously repaid balance.
 
 Version 6 freezes legacy allocations that can be reconciled using available membership. It preserves the older percentage rounding behavior for those legacy records rather than silently changing their present allocations. It cannot reconstruct membership that was never recorded. Irreconcilable records receive `needsSplitReview` and block settlement/payment recording until corrected.
 
@@ -127,7 +129,7 @@ VitePWA generates a Workbox service worker for production with explicit update p
 
 The worker precaches bundled JS, CSS, fonts (including report TTF files), images, and HTML, with `index.html` as the navigation fallback except `/api`. Offline use requires an initial successful load and completed caching. The cache serves app assets; IndexedDB stores the records. Data is tied to the exact origin (scheme, hostname, and port); localhost preview, localhost development, and deployment do not share it. Browser storage removal or eviction can lose data, so backups matter.
 
-PDF documents share `features/reports/ReportLayout.tsx`: branded A4 pages, fixed headers/footers, page numbers, summary cards, and tables. Locally bundled OFL-licensed Noto Sans fonts support INR and accented text without network requests. `report-utils.ts` removes decorative emoji only from exported text and generates subject-specific, timestamped filenames. Reports use existing read-only ledger calculations; JSON backups remain the restoration format. Keep each table heading with its first row and render multi-page samples when changing PDF layout.
+PDF documents share `features/reports/ReportLayout.tsx`: branded A4 pages, fixed headers/footers, page numbers, summary cards, and tables. Locally bundled OFL-licensed Noto Sans fonts support INR and accented text without network requests. `report-utils.ts` removes decorative emoji only from exported text and generates subject-specific, timestamped filenames. Pure builders in `report-data.ts` supply both the printable preview and PDF: member summaries, payment history, and chronological details with saved allocations, notes, dates and record references. Personal reports support a month or all history. Reports use existing read-only ledger calculations; JSON backups remain the restoration format. Keep each table heading with its first row and ordinary detail entries together; unusually long notes may wrap across pages. Render multi-page samples when changing PDF layout. See [repayments and reports](repayments-and-reports.md) for user-facing semantics and available history.
 
 ## Verification and maintenance
 

@@ -15,6 +15,7 @@ A modern, feature-rich expense tracker and group expense splitter built as a Pro
 - [Architecture and data flows](docs/architecture.md): runtime layers, persistence, calculations, migrations, lifecycle, and verification.
 - [Agent and contributor guide](AGENTS.md): product conventions, data-safety rules, UI standards, and working practices.
 - [Updating the app and PDF reports](docs/updating.md): update without reinstalling, saved-data behavior, and report filenames.
+- [Repayments and complete reports](docs/repayments-and-reports.md): record money returned during a trip and understand report detail coverage.
 
 The interface calls shared expense spaces **Splits**. Internal `Group` names and `/groups` routes remain for compatibility.
 
