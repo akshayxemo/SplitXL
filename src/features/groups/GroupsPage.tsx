@@ -1,5 +1,5 @@
 import { ChevronLeft as ActionChevronLeft, ChevronRight as ActionChevronRight, Plus as ActionPlus, Save as ActionSave, X as ActionX } from "lucide-react"
-import { Archive, ArchiveRestore, Pencil, Trash2 } from "lucide-react"
+import { Archive, ArchiveRestore, Pencil, Trash2, Users, ReceiptText } from "lucide-react"
 import { ActionMenu } from "@/components/ActionMenu"
 import { StatusBadge } from "@/components/StatusBadge"
 import { useEffect, useMemo, useState } from "react"
@@ -26,6 +26,7 @@ import {
   deleteGroup,
   getArchivedGroups,
   getGroupsForAccount,
+  getGroupMembers,
   restoreGroup,
   sumGroupExpenses,
   updateGroup,
@@ -63,14 +64,17 @@ export function GroupsPage() {
         ? await getArchivedGroups(accountId)
         : await getGroupsForAccount(accountId, statusFilter === "all" ? undefined : statusFilter)
 
-    const spending = await Promise.all(
+    return Promise.all(
       groups.map(async (g) => {
-        const transactions = await getGroupTransactions(g.id)
-        return { groupId: g.id, spent: sumGroupExpenses(transactions) }
+        const [transactions, members] = await Promise.all([getGroupTransactions(g.id), getGroupMembers(g.id)])
+        return {
+          ...g,
+          spentPaise: sumGroupExpenses(transactions),
+          memberCount: members.filter(m => m.isActive).length,
+          expenseCount: transactions.filter(t => t.type === "expense").length,
+        }
       })
     )
-    const spentMap = Object.fromEntries(spending.map((s) => [s.groupId, s.spent]))
-    return groups.map((g) => ({ ...g, spentPaise: spentMap[g.id] ?? 0 }))
   }, [accountId, statusFilter])
 
   const pagedGroups = useMemo(() => {
@@ -205,7 +209,6 @@ export function GroupsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 break-words">
                     <CardTitle><Link to={`/groups/${group.id}`} className="hover:text-primary">{({travel: "✈️", dining: "🍽️", party: "🎉", other: "✨"})[group.projectType ?? "other"]} {group.name}</Link></CardTitle>
-                    <StatusBadge status={group.status} className="mt-3" />
                   </div>
                   <ActionMenu label={`Actions for ${group.name}`} actions={[
                     ...(group.status === "active" ? [{ label: "Edit split", icon: Pencil, onSelect: () => { setEditGroup(group); setName(group.name); setProjectType(group.projectType ?? "other"); setDescription(group.description ?? ""); setBudget(group.budgetPaise ? String(group.budgetPaise / 100) : "") } }] : []),
@@ -214,6 +217,11 @@ export function GroupsPage() {
                       : { label: "Archive split", icon: Archive, disabled: group.status === "settlement_in_progress", onSelect: () => setConfirm({ type: "archive", group }) },
                     { label: "Delete split", icon: Trash2, destructive: true, disabled: group.status === "settlement_in_progress", onSelect: () => setConfirm({ type: "delete", group }) },
                   ]} />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <StatusBadge status={group.status} />
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Users aria-hidden="true" className="size-3.5" /><span className="tabular-nums">{group.memberCount}</span> {group.memberCount === 1 ? "member" : "members"}</span>
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><ReceiptText aria-hidden="true" className="size-3.5" /><span className="tabular-nums">{group.expenseCount}</span> {group.expenseCount === 1 ? "expense" : "expenses"}</span>
                 </div>
               </CardHeader>
               <CardContent className="space-y-2">

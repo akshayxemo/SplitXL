@@ -259,22 +259,18 @@ export async function startSettlement(groupId: string): Promise<void> {
 }
 
 export async function cancelSettlement(groupId: string): Promise<void> {
-  const group = await getGroupOrThrow(groupId)
-  if (group.status !== "settlement_in_progress") {
-    throw new Error("Group is not in settlement.")
-  }
-  const payments = await db.transactions
-    .where("groupId")
-    .equals(groupId)
-    .filter((t) => t.type === "settlement_payment")
-    .count()
-  if (payments > 0) {
-    throw new Error("Cannot cancel settlement after payments have been recorded.")
-  }
-  await db.groups.update(groupId, {
-    status: "active",
-    settlementStartedAt: undefined,
-    updatedAt: new Date().toISOString(),
+  await db.transaction("rw", db.groups, db.transactions, async () => {
+    const group = await getGroupOrThrow(groupId)
+    if (group.status !== "settlement_in_progress") throw new Error("Split is not in settlement.")
+    const payments = await db.transactions.where("groupId").equals(groupId)
+      .filter(t => t.type === "settlement_payment" && (!group.settlementStartedAt || t.createdAt >= group.settlementStartedAt))
+      .count()
+    if (payments > 0) throw new Error("Cannot cancel settlement after new payments have been recorded during settlement.")
+    await db.groups.update(groupId, {
+      status: "active",
+      settlementStartedAt: undefined,
+      updatedAt: new Date().toISOString(),
+    })
   })
 }
 

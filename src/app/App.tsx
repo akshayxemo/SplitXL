@@ -1,3 +1,4 @@
+import { AppUpdateNotice } from "@/components/AppUpdateNotice"
 import { useEffect } from "react"
 import { BrowserRouter } from "react-router-dom"
 import { AppRoutes } from "@/app/routes"
@@ -30,6 +31,7 @@ function App() {
     <BrowserRouter>
       <Analytics />
       <AppRoutes />
+      <AppUpdateNotice />
     </BrowserRouter>
   )
 }

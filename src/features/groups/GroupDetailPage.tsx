@@ -1,9 +1,10 @@
+import { PaymentDialog } from "@/features/settlements/PaymentDialog"
 import { SplitAnalytics } from "@/features/insights/SplitAnalytics"
 import { CalendarDays as ActionCalendarDays, Check as ActionCheck, Eye as ActionEye, Pencil as ActionPencil, Plus as ActionPlus, Save as ActionSave, UserMinus as ActionUserMinus, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useParams, Link } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ArrowLeftRight, Users, ReceiptText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -45,6 +46,7 @@ export function GroupDetailPage() {
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
   const [tab, setTab] = useState<"expenses" | "members" | "settlements" | "analytics">("expenses")
+  const [showPaymentForm, setShowPaymentForm] = useState(false)
   const [showExpenseForm, setShowExpenseForm] = useState(false)
   const [showMemberForm, setShowMemberForm] = useState(false)
   const [reviewTx, setReviewTx] = useState<Transaction | null>(null)
@@ -107,6 +109,9 @@ export function GroupDetailPage() {
 
   const { group } = data
   const activeMembers = data.members.filter((m) => m.isActive)
+  const expenseCount = data.transactions.filter(t => t.type === "expense").length
+  const repaymentCount = data.transactions.filter(t => t.type === "settlement_payment").length
+  const refundCount = data.transactions.filter(t => t.type === "refund").length
   const locked = isGroupLocked(group)
   const creatorMember = activeMembers.find((m) => m.linkedAccountId === accountId)
 
@@ -229,10 +234,12 @@ export function GroupDetailPage() {
           <button
             key={t}
             type="button"
+            aria-label={t === "expenses" ? `Expenses (${expenseCount})` : t === "members" ? `Members (${activeMembers.length})` : undefined}
             onClick={() => setTab(t)}
             className={`shrink-0 px-3 py-3 text-sm capitalize ${tab === t ? "border-b-2 border-primary font-medium" : "text-muted-foreground"}`}
           >
             {t}
+            {(t === "expenses" || t === "members") && <span aria-hidden="true" className={`ml-2 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${tab === t ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>{t === "expenses" ? expenseCount : activeMembers.length}</span>}
           </button>
         ))}
       </div>
@@ -241,8 +248,9 @@ export function GroupDetailPage() {
 
       {tab === "expenses" && (
         <div className="space-y-4">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><ReceiptText aria-hidden="true" className="size-4" /><span>{expenseCount} {expenseCount === 1 ? "expense" : "expenses"}</span>{repaymentCount > 0 && <span>· {repaymentCount} {repaymentCount === 1 ? "repayment" : "repayments"}</span>}{refundCount > 0 && <span>· {refundCount} {refundCount === 1 ? "refund" : "refunds"}</span>}</p>
           {!locked && group.status !== "archived" && (
-            <Button
+            <div className="flex flex-wrap gap-2"><Button
               onClick={() => {
                 setError(null)
                 setShowExpenseForm(true)
@@ -254,9 +262,10 @@ export function GroupDetailPage() {
               }}
             >
               <ActionPlus /> Add expense
-            </Button>
+            </Button><Button variant="outline" className="border-emerald-500/40 bg-emerald-500/5 text-emerald-800 hover:bg-emerald-500/10 dark:text-emerald-200" disabled={data.transactions.some(t => t.needsSplitReview)} onClick={() => setShowPaymentForm(true)}><ArrowLeftRight />Record repayment</Button></div>
           )}
 
+          {showPaymentForm && <PaymentDialog groupId={groupId} members={data.members} transactions={data.transactions} onClose={() => setShowPaymentForm(false)} />}
           {showExpenseForm && (
             <FocusDialog open={showExpenseForm} onOpenChange={setShowExpenseForm} title={editingTxId ? "Edit expense" : "Add an expense"}>
                 <form onSubmit={handleAddExpense} className="grid gap-3 sm:grid-cols-2">
@@ -431,7 +440,10 @@ export function GroupDetailPage() {
 
       {tab === "members" && (
         <div className="space-y-4">
-          {!locked && group.status !== "archived" && <Button onClick={() => { setError(null); setShowMemberForm(true) }}><ActionUserPlus /> Add person</Button>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="inline-flex items-center gap-2 text-sm text-muted-foreground"><Users aria-hidden="true" className="size-4" /><span>{activeMembers.length} {activeMembers.length === 1 ? "member" : "members"}</span></p>
+            {!locked && group.status !== "archived" && <Button onClick={() => { setError(null); setShowMemberForm(true) }}><ActionUserPlus /> Add person</Button>}
+          </div>
           <FocusDialog open={showMemberForm} onOpenChange={setShowMemberForm} title="Add a person">
                 <form onSubmit={handleAddMember} className="space-y-3">
                   <div className="flex flex-wrap gap-2">

@@ -1,6 +1,6 @@
 # SplitXL architecture
 
-This document describes the implementation on the UI/reliability branch as of 2026-12-02. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
+This document describes the implementation on the UI/reliability branch as of 2026-12-06. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
 
 ## System overview
 
@@ -53,6 +53,8 @@ flowchart TD
 Authenticated routes require a local `AuthUser` in the Zustand store. This is session gating, not server authentication or a security boundary between people sharing a browser. `generateDeviceId` derives a local identifier from browser characteristics; it is not a credential.
 
 On mobile, Home, Splits, Personal, Settings, and More share the bottom navigation. More opens the secondary links and logout in a sheet. Desktop shows the primary and secondary links in a sidebar.
+
+Split cards and detail tabs show reactive counts of current members and expense records. The Members toolbar matches the active-member list; former members remain in the historical ledger. Refunds and repayments have separate counts in the expense timeline summary and do not inflate the expense count. Counts are derived from existing records rather than persisted aggregates.
 
 The UI uses Tailwind v4 tokens in `src/index.css`, Base UI buttons/inputs, and Radix dialogs/popovers. `FocusDialog` provides desktop dialogs and mobile sheets. `ConfirmationModal` waits for asynchronous actions, prevents repeat clicks while pending, and displays errors without dismissing the dialog. `ActionMenu` groups card management actions; `StatusBadge` centralizes lifecycle chip colors. Lucide supplies action icons.
 
@@ -109,7 +111,9 @@ Spending totals and balances are different concepts. `sumGroupExpenses` and `sum
 | `settled` | Ordinary mutations locked; settlement complete |
 | `archived` | Hidden from normal lists; ordinary expense/member changes blocked; can be restored |
 
-Starting settlement checks review flags. If no debt remains, it immediately marks the split settled. Payments are validated and written atomically, cannot exceed the suggested remaining balance, and trigger completion detection. Cancelling settlement is allowed only before any payment records exist. Archiving or deleting during settlement is blocked. Restoring an archived split sets it active.
+Starting settlement checks review flags. If no debt remains, it immediately marks the split settled. Payments are validated and written atomically. Active splits accept actual debtor-to-creditor repayments, capped by both current net balances; settling splits retain the simplified suggested-payment cap. Both include former members and block unresolved history. Payments store their actual date/time and optional note using the existing transaction fields, without a schema change. Completion detection only closes a split already in settlement, so a fully repaid active trip stays open. Cancellation checks payment creation timestamps against `settlementStartedAt` inside a transaction: earlier trip repayments do not prevent cancellation, while payments recorded during final settlement do. Archiving or deleting during settlement is blocked. Restoring an archived split sets it active.
+
+`PaymentDialog` is reused for active repayments and final settlement payments. Each action mounts a fresh draft. The expense timeline includes green repayment/refund entries ordered by transaction time and then recording time. Spending and budget calculations still count expenses only. Settlement progress derives remaining debt from the full ledger, with recorded payments reported separately; later expenses can reverse a previously repaid balance.
 
 Version 6 freezes legacy allocations that can be reconciled using available membership. It preserves the older percentage rounding behavior for those legacy records rather than silently changing their present allocations. It cannot reconstruct membership that was never recorded. Irreconcilable records receive `needsSplitReview` and block settlement/payment recording until corrected.
 
@@ -123,7 +127,11 @@ Database upgrades are registered in the Dexie constructor. Versions 2–5 use he
 
 JSON export includes the local database collections and account metadata; it is a full backup, not an account-only privacy boundary. The importer parses with Zod, normalizes legacy formats, supports replace/merge, freezes older allocations, validates references, and restores a prior database snapshot on failure. Keep both replace and merge paths in sync with new persistent fields. Personal CSV and generated PDF reports are separate outputs, not full restoration formats.
 
-VitePWA generates an auto-updating Workbox service worker for production. It precaches bundled JS, CSS, fonts, images, and HTML, with `index.html` as the navigation fallback except `/api`. Offline use requires an initial successful load and completed caching. The cache serves app assets; IndexedDB stores the records. Data is tied to the exact origin (scheme, hostname, and port); localhost preview, localhost development, and deployment do not share it. Browser storage removal or eviction can lose data, so backups matter.
+VitePWA generates a Workbox service worker for production with explicit update prompts. `src/lib/app-update.ts` registers it once and exposes transient update state; `AppUpdateNotice` and Settings offer checking, deferral, and confirmed activation. `skipWaiting: false` keeps downloaded updates waiting until requested, while `clientsClaim: true` enables the activated worker to take control and reload app windows. Save open form drafts first. Updating replaces app assets without clearing IndexedDB or localStorage. See [the update guide](updating.md) for rollout and user instructions.
+
+The worker precaches bundled JS, CSS, fonts (including report TTF files), images, and HTML, with `index.html` as the navigation fallback except `/api`. Offline use requires an initial successful load and completed caching. The cache serves app assets; IndexedDB stores the records. Data is tied to the exact origin (scheme, hostname, and port); localhost preview, localhost development, and deployment do not share it. Browser storage removal or eviction can lose data, so backups matter.
+
+PDF documents share `features/reports/ReportLayout.tsx`: branded A4 pages, fixed headers/footers, page numbers, summary cards, and tables. Locally bundled OFL-licensed Noto Sans fonts support INR and accented text without network requests. `report-utils.ts` removes decorative emoji only from exported text and generates subject-specific, timestamped filenames. Pure builders in `report-data.ts` supply both the printable preview and PDF: member summaries, payment history, and chronological details with saved allocations, notes, dates and record references. Personal reports support a month or all history. Reports use existing read-only ledger calculations; JSON backups remain the restoration format. Keep each table heading with its first row and ordinary detail entries together; unusually long notes may wrap across pages. Render multi-page samples when changing PDF layout. See [repayments and reports](repayments-and-reports.md) for user-facing semantics and available history.
 
 ## Verification and maintenance
 

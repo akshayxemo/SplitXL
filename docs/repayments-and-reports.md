@@ -1,0 +1,28 @@
+# Repayments and complete reports
+
+## Money returned during a trip
+
+Open a split's **Expenses** tab and choose **Record repayment**. Select the member who paid, the member who received it, the amount, and when the payment happened. Add an optional cash/UPI reference or note, then save. The repayment appears in green alongside expenses, ordered by its payment date/time. You can also record a suggested payment from **Settlements** while the split is active.
+
+Example: Alex pays ₹4,000 for a hotel shared equally with Sam. Sam owes Alex ₹2,000. Sam returns ₹1,000 during the trip. Record that repayment: Sam now owes ₹1,000, spending remains ₹4,000, and the split stays active for more expenses. Future expenses and recorded repayments update the remaining balances automatically.
+
+Payments can be partial or cover the remaining amount. A fully repaid active split stays active until you explicitly start final settlement. Former members with historical balances remain available. The form accepts debtor-to-creditor repayments up to the smaller of the sender's outstanding debt and recipient's outstanding credit; it does not record advances beyond an existing balance. Invalid amounts, overpayments, future dates, and unresolved allocation reviews are blocked. Payment records are retained in JSON backups and reports.
+
+Use **Start settlement** when the trip is finished and you want to lock ordinary expense/member changes. Cancellation is allowed before any new payments are recorded in that settlement phase; earlier trip repayments remain in the ledger. Recording payments only logs money already exchanged; the app does not transfer money.
+
+An expense refund from a merchant uses the existing expense-refund allocation rules. A member repayment uses the existing payment ledger: it changes the member balances, with no spending or budget impact.
+
+## Reports
+
+The PDF and on-screen report include the selected saved records without reducing detail to achieve a minimal layout.
+
+Shared split reports cover full history:
+
+- Split name, type, description, status, creation/settlement dates, shared budget, spending totals, and category totals.
+- Current and former members: expenses paid, allocated own shares (net of expense refunds), repayments sent/received, expense refunds received, and current balances.
+- Who should pay whom next, plus dated payment history.
+- A chronological record of every expense, expense refund, and repayment: amount, payer or sender/recipient, category, split method, saved allocated shares (including zero shares), percentage/selected-member instructions where present, notes, linked original refund record, record ID, and recorded/updated timestamps.
+
+Personal reports offer **Selected month** or **All history** and include totals, categories, every expense, notes, saved per-expense budgets, record IDs, and timestamps. Member/settlement sections apply only to shared splits. Shared budgets are the existing split budget; there is no separate per-member budget model.
+
+Reports show the records currently retained in local storage. The app does not retain deleted transactions or previous edited versions, so a report cannot reconstruct those. Flagged allocations remain visibly unresolved rather than being presented as confirmed balances. Decorative emoji are removed only in PDF presentation; saved descriptions and notes remain unchanged.

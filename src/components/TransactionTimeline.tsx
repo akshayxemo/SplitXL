@@ -1,6 +1,6 @@
 import { ClipboardCheck as ActionClipboardCheck } from "lucide-react"
 import { useState } from "react"
-import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronUp, Pencil, Trash2, ArrowLeftRight, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -35,7 +35,7 @@ export function TransactionTimeline({
 
   const categoryMap = Object.fromEntries(categories.map((c) => [c.id, c]))
   const sorted = [...transactions].sort((a, b) =>
-    b.transactionDateTime.localeCompare(a.transactionDateTime)
+    b.transactionDateTime.localeCompare(a.transactionDateTime) || b.createdAt.localeCompare(a.createdAt)
   )
 
   return (
@@ -47,7 +47,7 @@ export function TransactionTimeline({
           tx.type === "settlement_payment" ? "💸" : tx.type === "refund" ? "↩️" : category?.emoji ?? "📁"
 
         return (
-          <Card key={tx.id} size="sm">
+          <Card key={tx.id} size="sm" className={tx.type !== "expense" ? "border border-emerald-500/30 bg-emerald-500/5 ring-emerald-500/20" : undefined}>
             <CardContent className="py-4">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <button
@@ -55,17 +55,16 @@ export function TransactionTimeline({
                   className="flex min-w-0 flex-1 basis-48 items-start gap-3 text-left"
                   onClick={() => setExpandedId(expanded ? null : tx.id)}
                 >
-                  <span className="text-xl">{emoji}</span>
+                  <span className={tx.type !== "expense" ? "rounded-lg bg-emerald-500/10 p-2 text-emerald-700 dark:text-emerald-300" : "text-xl"}>{tx.type === "settlement_payment" ? <ArrowLeftRight className="size-5" /> : tx.type === "refund" ? <Undo2 className="size-5" /> : emoji}</span>
                   <div className="min-w-0 break-words">
                     <p className="font-medium">{tx.title} {tx.needsSplitReview && <span className="text-amber-800 dark:text-amber-300">· Needs split review</span>}</p>
                     <p className="text-sm text-muted-foreground">
-                      {formatDateTime(tx.transactionDateTime)} · Paid by{" "}
-                      {getMemberDisplayName(members, tx.paidByMemberId)}
+                      {formatDateTime(tx.transactionDateTime)} · {tx.type === "settlement_payment" ? `${getMemberDisplayName(members, tx.settlementFromMemberId ?? tx.paidByMemberId)} → ${getMemberDisplayName(members, tx.settlementToMemberId ?? "")}` : `${tx.type === "refund" ? "Received by" : "Paid by"} ${getMemberDisplayName(members, tx.paidByMemberId)}` }
                     </p>
                   </div>
                 </button>
                 <div className="flex items-center gap-2">
-                  <Badge>{formatINR(tx.amountPaise)}</Badge>
+                  <Badge className={tx.type !== "expense" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : undefined}>{tx.type === "settlement_payment" ? "Repayment · " : tx.type === "refund" ? "Refund · " : ""}{formatINR(tx.amountPaise)}</Badge>
                   <Button
                     variant="ghost"
                     size="icon-sm"

@@ -5,11 +5,12 @@ import { VitePWA } from "vite-plugin-pwa"
 import path from "path"
 
 export default defineConfig({
+  define: { __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: "autoUpdate",
+      registerType: "prompt",
       includeAssets: ["brand-mark.svg", "apple-touch-icon.png", "apple-touch-icon-v2.png", "android-chrome-192x192.png", "android-chrome-512x512.png", "favicon.ico", "favicon-16x16.png", "favicon-32x32.png"],
       manifest: {
         name: "SplitXL",
@@ -36,7 +37,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        clientsClaim: true,
+        skipWaiting: false,
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,ttf}"],
         navigateFallback: "index.html",
         navigateFallbackDenylist: [/^\/api/],
       },

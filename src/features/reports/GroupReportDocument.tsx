@@ -1,13 +1,7 @@
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer"
-
-const styles = StyleSheet.create({
-  page: { padding: 40, fontSize: 11, fontFamily: "Helvetica" },
-  title: { fontSize: 18, marginBottom: 8, fontWeight: "bold" },
-  section: { marginTop: 16, marginBottom: 8 },
-  heading: { fontSize: 13, fontWeight: "bold", marginBottom: 6 },
-  row: { marginBottom: 4 },
-})
-
+import { Document } from "@react-pdf/renderer"
+import { ReportPage, ReportSummary, ReportTable, ReportText, ReportRecords } from "@/features/reports/ReportLayout"
+import type { ReportRecord } from "./report-data"
+import { pdfText } from "@/features/reports/report-utils"
 interface GroupReportData {
   title: string
   groupName: string
@@ -15,79 +9,36 @@ interface GroupReportData {
   expenseCount: number
   refundCount?: number
   budget: string
+  needsReview?: boolean
   categoryBreakdown?: { name: string; amount: string }[]
   settlements: { from: string; to: string; amount: string }[]
   settlementHistory?: { from: string; to: string; amount: string; date: string }[]
   expenses: { title: string; date: string; amount: string; paidBy: string; category?: string }[]
   refunds?: { title: string; date: string; amount: string }[]
+  records?: ReportRecord[]
+  metadata?: { label: string; value: string }[]
+  members?: { name: string; paid: string; share: string; balance: string; sent: string; received: string; refunds: string }[]
+  refundTotal?: string
+  paymentTotal?: string
 }
-
-export function GroupReportDocument({ data }: { data: GroupReportData }) {
-  return (
-    <Document>
-      <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>{data.title}</Text>
-        <Text style={styles.row}>Group: {data.groupName}</Text>
-        <Text style={styles.row}>
-          Total: {data.total} · Budget: {data.budget}
-          {data.refundCount != null ? ` · ${data.refundCount} refunds` : ""}
-        </Text>
-
-        {data.categoryBreakdown && data.categoryBreakdown.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.heading}>Category Analysis</Text>
-            {data.categoryBreakdown.map((c, i) => (
-              <Text key={i} style={styles.row}>
-                {c.name}: {c.amount}
-              </Text>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.section}>
-          <Text style={styles.heading}>Outstanding Settlements</Text>
-          {data.settlements.length === 0 ? (
-            <Text style={styles.row}>All settled</Text>
-          ) : (
-            data.settlements.map((s, i) => (
-              <Text key={i} style={styles.row}>
-                {s.from} owes {s.to}: {s.amount}
-              </Text>
-            ))
-          )}
-        </View>
-
-        {data.settlementHistory && data.settlementHistory.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.heading}>Settlement History</Text>
-            {data.settlementHistory.map((s, i) => (
-              <Text key={i} style={styles.row}>
-                {s.date}: {s.from} → {s.to}: {s.amount}
-              </Text>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.section}>
-          <Text style={styles.heading}>Expenses ({data.expenseCount})</Text>
-          {data.expenses.map((e, i) => (
-            <Text key={i} style={styles.row}>
-              {e.date} — {e.title} ({e.category ?? "—"}, paid by {e.paidBy}): {e.amount}
-            </Text>
-          ))}
-        </View>
-
-        {data.refunds && data.refunds.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.heading}>Refunds</Text>
-            {data.refunds.map((r, i) => (
-              <Text key={i} style={styles.row}>
-                {r.date} — {r.title}: {r.amount}
-              </Text>
-            ))}
-          </View>
-        )}
-      </Page>
-    </Document>
-  )
+export function GroupReportDocument({ data, generatedAt = new Date().toISOString() }: { data: GroupReportData; generatedAt?: string }) {
+  return <Document title={pdfText(data.title)} author="SplitXL" creator="SplitXL" subject="Shared split expense report">
+    <ReportPage title="Split expense report" subtitle={`${data.groupName} | Full history`} generatedAt={generatedAt}>
+      <ReportSummary items={[{ label: "TOTAL SPENDING", value: data.total }, { label: "BUDGET", value: data.budget }, { label: "EXPENSES / REFUNDS", value: `${data.expenseCount} / ${data.refundCount ?? 0}` }]} />
+      {(data.metadata ?? []).map(item => <ReportText key={item.label} style={{ fontSize: 8, marginBottom: 5 }}>{item.label}: {item.value}</ReportText>)}
+      {data.paymentTotal && <ReportText style={{ fontSize: 8, color: "#727589", marginTop: 7, marginBottom: 12 }}>Member repayments: {data.paymentTotal} | Expense refunds: {data.refundTotal ?? "-"}. These are separate from total spending and budget use. Member shares below account for expense refunds; balances also include repayments.</ReportText>}
+      {data.needsReview && <ReportText style={{ color: "#9a4d00", backgroundColor: "#fff5e5", padding: 10, marginBottom: 12 }}>Some historical shares need review. Outstanding balances below are provisional until those expenses are corrected.</ReportText>}
+      {data.members && <>
+        <ReportTable title="Member contributions and balances" columns={[{ label: "Member", width: 31 },{ label: "Expenses paid", width: 22, align: "right" },{ label: "Own share", width: 22, align: "right" },{ label: "Current balance", width: 25, align: "right" }]} rows={data.members.map(m => [m.name,m.paid,m.share,m.balance])} />
+        <ReportTable title="Member payment activity" columns={[{ label: "Member", width: 31 },{ label: "Repayments sent", width: 23, align: "right" },{ label: "Received", width: 23, align: "right" },{ label: "Expense refunds", width: 23, align: "right" }]} rows={data.members.map(m => [m.name,m.sent,m.received,m.refunds])} />
+      </>}
+      <ReportTable title="Category breakdown" columns={[{ label: "Category", width: 70 }, { label: "Amount", width: 30, align: "right" }]} rows={(data.categoryBreakdown ?? []).map(c => [c.name,c.amount])} />
+      <ReportTable title="Outstanding settlements" empty={data.needsReview ? "Review flagged shares to confirm outstanding payments." : "All settled up."} columns={[{ label: "From", width: 35 },{ label: "To", width: 35 },{ label: "Amount", width: 30, align: "right" }]} rows={data.settlements.map(s => [s.from,s.to,s.amount])} />
+      <ReportTable title="Recorded payments" columns={[{ label: "Date & time", width: 25 },{ label: "From", width: 25 },{ label: "To", width: 25 },{ label: "Amount", width: 25, align: "right" }]} rows={(data.settlementHistory ?? []).map(s => [s.date,s.from,s.to,s.amount])} />
+      {data.records ? <ReportRecords records={data.records} /> : <>
+        <ReportTable title="Expense records" columns={[{ label: "Date & time", width: 21 },{ label: "Description", width: 29 },{ label: "Category", width: 18 },{ label: "Paid by", width: 16 },{ label: "Amount", width: 16, align: "right" }]} rows={data.expenses.map(e => [e.date,e.title,e.category ?? "Uncategorized",e.paidBy,e.amount])} />
+        {(data.refunds ?? []).length > 0 && <ReportTable title="Refunds" columns={[{ label: "Date & time", width: 25 },{ label: "Description", width: 50 },{ label: "Amount", width: 25, align: "right" }]} rows={data.refunds!.map(r => [r.date,r.title,r.amount])} />}
+      </>}
+    </ReportPage>
+  </Document>
 }
