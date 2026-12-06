@@ -54,6 +54,8 @@ Authenticated routes require a local `AuthUser` in the Zustand store. This is se
 
 On mobile, Home, Splits, Personal, Settings, and More share the bottom navigation. More opens the secondary links and logout in a sheet. Desktop shows the primary and secondary links in a sidebar.
 
+Split cards and detail tabs show reactive counts of current members and expense records. The Members toolbar matches the active-member list; former members remain in the historical ledger. Refunds and repayments have separate counts in the expense timeline summary and do not inflate the expense count. Counts are derived from existing records rather than persisted aggregates.
+
 The UI uses Tailwind v4 tokens in `src/index.css`, Base UI buttons/inputs, and Radix dialogs/popovers. `FocusDialog` provides desktop dialogs and mobile sheets. `ConfirmationModal` waits for asynchronous actions, prevents repeat clicks while pending, and displays errors without dismissing the dialog. `ActionMenu` groups card management actions; `StatusBadge` centralizes lifecycle chip colors. Lucide supplies action icons.
 
 ### Split analytics and budget presentation
