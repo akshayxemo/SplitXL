@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "prompt",
-      includeAssets: ["brand-mark.svg", "apple-touch-icon.png", "apple-touch-icon-v2.png", "android-chrome-192x192.png", "android-chrome-512x512.png", "favicon.ico", "favicon-16x16.png", "favicon-32x32.png"],
+      includeAssets: ["favicon-v3.svg", "favicon-v3.ico", "favicon-v3-32x32.png", "favicon-v3-16x16.png", "brand-mark.svg", "apple-touch-icon.png", "apple-touch-icon-v2.png", "android-chrome-192x192.png", "android-chrome-512x512.png", "favicon.ico", "favicon-16x16.png", "favicon-32x32.png"],
       manifest: {
         name: "SplitXL",
         short_name: "SplitXL",
