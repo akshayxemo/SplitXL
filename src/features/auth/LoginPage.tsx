@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/BrandLogo"
 import { ArrowLeft as ActionArrowLeft, ArrowRight as ActionArrowRight, Download as ActionDownload, Trash2 as ActionTrash2, Upload as ActionUpload, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useRef, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { Sun, Moon, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -51,12 +51,13 @@ function ThemeToggle() {
   )
 }
 
-function ThemeSetting() {
+function LoginNavigation() {
   const theme = useUIStore((s) => s.theme);
   return (
-    <div className="absolute flex items-center gap-2 top-4 right-4">
-      <span className="text-sm">Theme: {theme}</span>
-      <ThemeToggle />
+    <div className="absolute inset-x-4 top-4 flex flex-wrap items-center justify-between gap-2">
+      <Link to="/" className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"><ActionArrowLeft className="size-4" />Back to home</Link>
+      <div className="flex items-center gap-2"><span className="text-sm">Theme: {theme}</span>
+      <ThemeToggle /></div>
     </div>
   );
 }
@@ -162,8 +163,8 @@ export function LoginPage() {
   // Forget modal
   if (forgetStep === "warning") {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4">
-        <ThemeSetting />
+      <div className="relative flex min-h-svh items-center justify-center px-4 pb-8 pt-24">
+        <LoginNavigation />
         <Card className="w-full max-w-sm">
           <CardHeader>
             <BrandLogo className="mb-3" />
@@ -211,8 +212,8 @@ export function LoginPage() {
   // Recent account view
   if (lastAccount && !showNewForm) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4">
-        <ThemeSetting />
+      <div className="relative flex min-h-svh items-center justify-center px-4 pb-8 pt-24">
+        <LoginNavigation />
         <Card className="w-full max-w-sm">
           <CardHeader>
             <BrandLogo className="mb-3" />
@@ -269,8 +270,8 @@ export function LoginPage() {
 
   // New account form (default, or when "Create New Account" is chosen)
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <ThemeSetting />
+    <div className="relative flex min-h-svh items-center justify-center px-4 pb-8 pt-24">
+      <LoginNavigation />
       <Card className="w-full max-w-sm">
         <CardHeader>
           <BrandLogo className="mb-3" />
