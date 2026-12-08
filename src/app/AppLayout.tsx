@@ -12,7 +12,7 @@ const primary = [
   { to: "/dashboard", label: "Home", icon: Home },
   { to: "/groups", label: "Splits", icon: Layers3 },
   { to: "/expenses", label: "Personal", icon: Receipt },
-  { to: "/vaults", label: "Vaults", icon: PiggyBank },
+  { to: "/vaults", label: "Savings", icon: PiggyBank },
 ]
 const secondary = [
   { to: "/settings", label: "Settings", icon: Settings },

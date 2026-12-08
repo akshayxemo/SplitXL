@@ -5,8 +5,8 @@ import { vaultSchema, vaultEntrySchema, vaultMemberSchema } from "./vaults.schem
 const tables = [db.vaults, db.vaultMembers, db.vaultEntries]
 async function owned(id: string, accountId: string, editable = true) {
   const vault = await db.vaults.get(id)
-  if (!vault || vault.ownerAccountId !== accountId) throw new Error("Vault not found.")
-  if (editable && vault.isArchived) throw new Error("Restore this vault before making changes.")
+  if (!vault || vault.ownerAccountId !== accountId) throw new Error("Savings goal not found.")
+  if (editable && vault.isArchived) throw new Error("Restore this savings goal before making changes.")
   return vault
 }
 export async function createVault(accountId: string, displayName: string, input: Pick<Vault,"name"|"targetPaise"|"description">) {
@@ -41,7 +41,7 @@ export async function saveVaultMember(vaultId:string,accountId:string,displayNam
     await owned(vaultId,accountId)
     const previous = id ? await db.vaultMembers.get(id) : undefined
     if (id && (!previous || previous.vaultId !== vaultId)) throw new Error("Member not found.")
-    if (previous?.isCreator && !isActive) throw new Error("The vault creator must stay active.")
+    if (previous?.isCreator && !isActive) throw new Error("The goal creator must stay active.")
     const now = new Date().toISOString()
     const member:VaultMember = vaultMemberSchema.parse({...previous,id:id??crypto.randomUUID(),vaultId,displayName,isCreator:previous?.isCreator??false,isActive,createdAt:previous?.createdAt??now,updatedAt:now})
     await db.vaultMembers.put(member)

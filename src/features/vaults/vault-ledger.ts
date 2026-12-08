@@ -13,20 +13,20 @@ export function vaultTotals(entries: VaultEntry[]) {
     if (e.type !== "deposit" && e.type !== "spend") throw new Error("Choose a valid entry type.")
     if (e.type === "deposit") added += e.amountPaise
     else spent += e.amountPaise
-    if (!Number.isSafeInteger(added) || !Number.isSafeInteger(spent)) throw new Error("The vault total is too large to track precisely.")
+    if (!Number.isSafeInteger(added) || !Number.isSafeInteger(spent)) throw new Error("The savings goal total is too large to track precisely.")
     if (spent > added) throw new Error("This change would spend more than the available savings at that point in time. Check earlier entries and dates.")
   }
   return { added, spent, balance: added - spent }
 }
 export function validateVaultLedger(vault: Vault, members: VaultMember[], entries: VaultEntry[]) {
   positivePaise(vault.targetPaise)
-  if (!vault.name.trim()) throw new Error("Vault name is required.")
+  if (!vault.name.trim()) throw new Error("Goal name is required.")
   const creators = members.filter(m => m.isCreator)
-  if (creators.length !== 1 || !creators[0].isActive) throw new Error("A vault must have one active creator.")
-  for (const m of members) if (m.vaultId !== vault.id || !m.displayName.trim()) throw new Error("Invalid vault member.")
+  if (creators.length !== 1 || !creators[0].isActive) throw new Error("A savings goal must have one active creator.")
+  for (const m of members) if (m.vaultId !== vault.id || !m.displayName.trim()) throw new Error("Invalid savings goal member.")
   for (const e of entries) {
-    if (e.vaultId !== vault.id || !members.some(m => m.id === e.memberId)) throw new Error("A vault entry references a missing member.")
-    if (!e.title.trim() || !Number.isFinite(Date.parse(e.transactionDateTime)) || new Date(e.transactionDateTime).toISOString() !== e.transactionDateTime || !Number.isFinite(Date.parse(e.createdAt))) throw new Error("A vault entry has an invalid title or date.")
+    if (e.vaultId !== vault.id || !members.some(m => m.id === e.memberId)) throw new Error("A savings entry references a missing member.")
+    if (!e.title.trim() || !Number.isFinite(Date.parse(e.transactionDateTime)) || new Date(e.transactionDateTime).toISOString() !== e.transactionDateTime || !Number.isFinite(Date.parse(e.createdAt))) throw new Error("A savings entry has an invalid title or date.")
   }
   return vaultTotals(entries)
 }
