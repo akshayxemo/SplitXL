@@ -3,12 +3,13 @@ import { ArrowLeft as ActionArrowLeft, ArrowRight as ActionArrowRight, Download 
 import { useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { Sun, Moon, Monitor } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
+  CardFooter,
   CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -54,12 +55,29 @@ function ThemeToggle() {
 function LoginNavigation() {
   const theme = useUIStore((s) => s.theme);
   return (
-    <div className="absolute inset-x-4 top-4 flex flex-wrap items-center justify-between gap-2">
-      <Link to="/" className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"><ActionArrowLeft className="size-4" />Back to home</Link>
+    <div className="absolute right-4 top-4 flex items-center gap-2">
       <div className="flex items-center gap-2"><span className="text-sm">Theme: {theme}</span>
       <ThemeToggle /></div>
     </div>
   );
+}
+
+function LoginBrand() {
+  return (
+    <Link to="/" aria-label="SplitXL home" className="mb-3 w-fit rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+      <BrandLogo />
+    </Link>
+  )
+}
+
+function LoginHomeLink() {
+  return (
+    <CardFooter className="border-t">
+      <Link to="/" className={buttonVariants({ variant: "outline", className: "w-full" })}>
+        <ActionArrowLeft /> Back to home
+      </Link>
+    </CardFooter>
+  )
 }
 
 export function LoginPage() {
@@ -167,7 +185,7 @@ export function LoginPage() {
         <LoginNavigation />
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <BrandLogo className="mb-3" />
+            <LoginBrand />
             <CardTitle>Forget this account?</CardTitle>
             <CardDescription>
               This will permanently delete all data for{" "}
@@ -204,6 +222,7 @@ export function LoginPage() {
               <ActionTrash2 /> {isDeleting ? "Deleting…" : "Delete Without Export"}
             </Button>
           </CardContent>
+          <LoginHomeLink />
         </Card>
       </div>
     );
@@ -216,7 +235,7 @@ export function LoginPage() {
         <LoginNavigation />
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <BrandLogo className="mb-3" />
+            <LoginBrand />
             <CardTitle>Welcome back</CardTitle>
             <CardDescription>
               Continue as <strong>{lastAccount.displayName}</strong> or choose
@@ -263,6 +282,7 @@ export function LoginPage() {
               onChange={handleImportFile}
             />
           </CardContent>
+          <LoginHomeLink />
         </Card>
       </div>
     );
@@ -274,7 +294,7 @@ export function LoginPage() {
       <LoginNavigation />
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <BrandLogo className="mb-3" />
+          <LoginBrand />
           <CardTitle>Welcome to SplitXL</CardTitle>
           <CardDescription>
             Enter a display name to continue as a guest. No account needed.
@@ -320,6 +340,7 @@ export function LoginPage() {
             )}
           </form>
         </CardContent>
+        <LoginHomeLink />
       </Card>
     </div>
   );
