@@ -10,7 +10,7 @@ export function pdfText(value: string, trim = true): string {
 }
 export function reportFilename(type: "personal" | "group" | "vault", subject: string, now = new Date()) {
   const slug = pdfText(subject).normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 70).toLowerCase() || "records"
-  return `SplitXL-${type === "group" ? "split" : type}-${slug}-${format(now, "yyyy-MM-dd_HH-mm-ssxx")}.pdf`
+  return `SplitXL-${type === "group" ? "split" : type === "vault" ? "savings-goal" : type}-${slug}-${format(now, "yyyy-MM-dd_HH-mm-ssxx")}.pdf`
 }
 export function reportDateTime(value: string) {
   const parsed = new Date(value)

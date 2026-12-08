@@ -106,7 +106,7 @@ it("exports safe chronological CSV without internal identifiers and builds six-m
   await saveVaultEntry(id,"a",input(1,"spend","2026-12-02T00:00:00.000Z"))
   const vault=(await db.vaults.get(id))!,entries=await db.vaultEntries.toArray()
   const csv=buildVaultCsv(vault,await db.vaultMembers.toArray(),entries,new Date(2026,11,8,14,30,0))
-  expect(csv.filename).toBe("SplitXL-vault-Car-2026-12-08-143000.csv")
+  expect(csv.filename).toBe("SplitXL-savings-goal-Car-2026-12-08-143000.csv")
   expect(csv.text).toContain("'=SUM(1,2)");expect(csv.text).toContain('100.01');expect(csv.text).toContain('100.00');expect(csv.text).not.toContain(id);expect(csv.text).not.toContain(memberId)
   const trend=monthlyTotals(entries,new Date(2026,11,8))
   expect(trend).toHaveLength(6);expect(trend[5]).toMatchObject({added:10001,spent:1})
