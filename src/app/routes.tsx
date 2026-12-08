@@ -5,6 +5,9 @@ import { LoginPage } from "@/features/auth/LoginPage"
 import { useAuthStore } from "@/stores/auth.store"
 import { HomePage } from "@/features/home/HomePage"
 
+const VaultsPage = lazy(() => import("@/features/vaults/VaultsPage").then(m=>({default:m.VaultsPage})))
+const VaultDetailPage = lazy(() => import("@/features/vaults/VaultDetailPage").then(m=>({default:m.VaultDetailPage})))
+
 const DashboardPage = lazy(() =>
   import("@/features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage }))
 )
@@ -85,6 +88,8 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         >
+          <Route path="/vaults" element={<VaultsPage />} />
+          <Route path="/vaults/:id" element={<VaultDetailPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/categories" element={<CategoriesPage />} />

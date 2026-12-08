@@ -17,9 +17,10 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 - **Repayments during a trip:** record money returned by a member while keeping expense entry open. Payments adjust balances without counting as spending.
 - **Final settlement:** see who owes whom, record partial or full payments, and archive finished splits.
 - **Useful analytics:** explore category, member, and monthly spending inside each split, with selectable charts and clear budget-overrun indicators.
+- **Savings vaults:** save toward a goal alone or with named members, log deposits and spending, view contribution trends, and export a vault CSV. Vaults stay separate from expense and settlement totals.
 - **Personal expenses:** keep individual purchases separate, with categories, notes, per-expense budgets, and compact filters.
 - **Readable reports:** export branded personal or split PDFs with clear report headings, member summaries, chronological records, notes, and saved shares. Internal record IDs are omitted. Filenames include the subject and generation timestamp.
-- **Local backups:** export and restore JSON backups; export personal expenses as CSV. PDF and CSV reports are separate from restorable JSON backups.
+- **Local backups:** export and restore JSON backups; export personal expenses and vault ledgers as CSV. PDF and CSV reports are separate from restorable JSON backups.
 - **Offline use:** use the app after its first successful load and caching. Install it as a PWA, choose light/dark/system appearance, and update through an in-app prompt.
 
 ## A typical split
@@ -32,11 +33,17 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 
 Current member and expense counts appear on Home, split cards, and the detail tabs. Refunds and repayments are tracked separately from expense counts and budget use.
 
+## Saving with Vaults
+
+Open **Vaults → New vault**, name your goal, and set a target. You are added as the first member; add other people from Members using just their names. **Add savings** logs money already saved outside the app, and **Spend from vault** records purchases from the shared balance. Spending is blocked when it would overdraw the vault, including at an earlier date.
+
+Progress uses the current balance. Reaching the goal does not close the vault; you can keep adding or spending. Member contribution percentages describe deposits, not ownership or debts. Removed members remain in historical activity. Use Vault actions to edit, archive/restore, or export CSV; JSON backups include the full vault history.
+
 ## Install and update
 
 Open the [published app](https://split-xl.vercel.app/) in your browser. Use the browser's install option, or **Share → Add to Home Screen** where supported.
 
-For new versions, save any open forms and choose **Update now → Update and reload** from the notice. You can also use **Settings → App updates → Check for updates**. Saved records stay on the device; routine updates do not require reinstallation.
+For new versions, save any open forms and choose **Update now → Update and reload** from the notice. You can also use **More → Settings → App updates → Check for updates**. Saved records stay on the device; routine updates do not require reinstallation.
 
 Updates need an internet connection. Offline use needs a previously cached app. See the [update guide](docs/updating.md) for details.
 
@@ -46,7 +53,7 @@ Expense records are stored locally in IndexedDB on the current browser and websi
 
 Switching devices, browsers, or website addresses does not move records automatically. Keep a JSON backup before moving or clearing browser storage. Reports contain the currently saved records; deleted records and earlier edited versions cannot be reconstructed. Former members remain part of historical balances, and uncertain legacy allocations are flagged for review.
 
-The app includes Vercel Analytics. See the [architecture guide](docs/architecture.md) for the network and storage boundaries.
+The app includes Vercel Analytics. To measure actual app use, filter the Vercel Analytics dashboard to `/dashboard` and use the Visitors metric plus the Devices panel. These are anonymous visitor estimates, not identified people or a permanent device census. See [usage analytics](docs/usage-analytics.md) and the [architecture guide](docs/architecture.md).
 
 ## Run locally
 
@@ -93,7 +100,7 @@ public/           App icons, favicon, and editable brand mark
 docs/             Architecture, user guides, and README screenshots
 ```
 
-The UI calls shared expense spaces **Splits**. Internal `Group` names and `/groups` routes remain for compatibility. The current database schema is version 6 and JSON export format is version 3.
+The UI calls shared expense spaces **Splits**. Internal `Group` names and `/groups` routes remain for compatibility. The current database schema is version 7 and JSON export format is version 4.
 
 The editable logo source is `public/brand-mark.svg`. Favicon files use versioned names so browsers can pick up refreshed artwork. The README screenshot is captured from the running app with fictional data; keep it in `docs/images/` when refreshing the UI.
 

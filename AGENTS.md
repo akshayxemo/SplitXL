@@ -5,6 +5,7 @@ This guide applies to the repository. It is intended for AI agents and human con
 ## Product direction
 
 - Use **Splits** for shared expense spaces in user-facing text. The persisted `Group` model, `groups` tables, `/groups` routes, and `projectType` field are compatibility names; do not rename them as a cosmetic cleanup.
+- Vaults are separate account-owned savings ledgers, not groups or settlement transactions. Validate the full chronological candidate ledger in the same Dexie transaction as every entry write/delete; never allow a negative prefix balance. Keep the creator active and preserve former-member history. Include vault stores in backups, merge remapping, integrity checks, rollback, and account deletion.
 - Keep shared splitting central. Personal expenses, friends, categories, reports, and backups remain available.
 - Preserve offline operation, existing local records, JSON backup/import, CSV export, and PDF reports.
 - The app records settlement payments; it does not transfer money or synchronize accounts across devices.
@@ -59,9 +60,10 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - Reuse `AmountInput` for INR entry with its optional calculator. Keep direct typing available, and keep calculation drafts separate from saved form state. Applying/closing a calculator must never submit or dismiss its parent expense dialog; existing amount/share/payment validation still applies.
 - Use green bordered active status chips, amber for settling, blue for settled, and neutral for archived. Destructive actions use red treatment and an explicit confirmation.
 - Keep split-card management actions in their overflow menu. Do not crowd the title with multiple inline action buttons.
-- Mobile navigation uses the bottom bar, including **More** for secondary destinations. Desktop uses the sidebar.
+- Mobile navigation uses Home, Splits, Personal, Vaults, and **More**. Settings stays at `/settings` under More and in the desktop secondary links. Desktop uses the sidebar.
 - Personal expense filters stay behind the compact Filters control. Date modes show only relevant fields; Apply commits the draft and Cancel discards it.
 - Reuse `SpendingChart` and `BudgetMeter` for analytics and budgets. Colors follow stable identities; chart amounts are paise. Category charts compare against the overall split budget, not invented per-category limits.
+- Usage analytics must remain anonymous route-level measurements. Never send account/device/record IDs, names, amounts, notes, query strings, or fragments to Vercel; keep dashboard visitor counts distinct from landing-page counts.
 - Use `public/brand-mark.svg` as the logo source; keep generated PWA and static manifest icon references aligned.
 - PWA updates must wait for user confirmation before reloading open forms. Preserve IndexedDB/localStorage; follow [the update guide](docs/updating.md) and verify two production builds at a disposable origin.
 - PDF reports share `ReportLayout`; keep embedded fonts precached for offline exports. Strip decorative emoji only in export presentation, retain currency symbols, and render multi-page samples to inspect pagination.

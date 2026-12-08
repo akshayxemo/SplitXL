@@ -252,7 +252,7 @@ export function SettingsPage() {
         title="Import data"
         description={
           importPreview
-            ? `Account: ${importPreview.accountName}. Will import ${importPreview.groups} groups, ${importPreview.transactions} transactions, ${importPreview.categories} categories, ${importPreview.friends} friends.`
+            ? `Account: ${importPreview.accountName}. Will import ${importPreview.groups} groups, ${importPreview.transactions} transactions, ${importPreview.categories} categories, ${importPreview.friends} friends, ${importPreview.vaults} vaults and ${importPreview.vaultEntries} vault entries.`
             : "Importing data may replace or merge with your existing data."
         }
         confirmLabel={importMode === "replace" ? "Replace Existing Data" : "Merge Data"}

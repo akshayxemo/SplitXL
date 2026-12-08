@@ -20,6 +20,7 @@ interface DateTimePickerModalProps {
   value?: string
   onChange: (isoDateTime: string) => void
   title?: string
+  description?: string
 }
 
 export function DateTimePickerModal({
@@ -28,15 +29,16 @@ export function DateTimePickerModal({
   value,
   onChange,
   title = "Select date & time",
+  description,
 }: DateTimePickerModalProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      {open && <DateTimeDraft value={value} title={title} onChange={onChange} onOpenChange={onOpenChange} />}
+      {open && <DateTimeDraft value={value} title={title} description={description} onChange={onChange} onOpenChange={onOpenChange} />}
     </AlertDialog>
   )
 }
 
-function DateTimeDraft({ value, title, onChange, onOpenChange }: Omit<DateTimePickerModalProps, "open">) {
+function DateTimeDraft({ value, title, description, onChange, onOpenChange }: Omit<DateTimePickerModalProps, "open">) {
   const initial = value ? new Date(value) : new Date()
   const [date, setDate] = useState(format(initial, "yyyy-MM-dd"))
   const [time, setTime] = useState(format(initial, "HH:mm"))
@@ -58,7 +60,7 @@ function DateTimeDraft({ value, title, onChange, onOpenChange }: Omit<DateTimePi
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>Choose when this expense happened. Apply updates the date; save the expense separately.</AlertDialogDescription>
+        <AlertDialogDescription>{description ?? "Choose when this expense happened. Apply updates the date; save the expense separately."}</AlertDialogDescription>
       </AlertDialogHeader>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label htmlFor={dateId}>Date</Label><Input id={dateId} type="date" value={date} onChange={e => setDate(e.target.value)} /></div>

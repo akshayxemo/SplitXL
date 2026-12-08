@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/BrandLogo"
 import { useState } from "react"
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom"
-import { Home, Layers3, Receipt, Settings, LogOut, MoreHorizontal, Users, Tags, FileText, BarChart3 } from "lucide-react"
+import { Home, PiggyBank, Layers3, Receipt, Settings, LogOut, MoreHorizontal, Users, Tags, FileText, BarChart3 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FocusDialog } from "@/components/FocusDialog"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
@@ -12,9 +12,10 @@ const primary = [
   { to: "/dashboard", label: "Home", icon: Home },
   { to: "/groups", label: "Splits", icon: Layers3 },
   { to: "/expenses", label: "Personal", icon: Receipt },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/vaults", label: "Vaults", icon: PiggyBank },
 ]
 const secondary = [
+  { to: "/settings", label: "Settings", icon: Settings },
   { to: "/friends", label: "Friends", icon: Users },
   { to: "/categories", label: "Categories", icon: Tags },
   { to: "/reports", label: "Reports", icon: FileText },

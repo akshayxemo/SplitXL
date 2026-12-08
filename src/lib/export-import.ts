@@ -1,3 +1,4 @@
+import { vaultSchema, vaultMemberSchema, vaultEntrySchema } from "@/features/vaults/vaults.schema"
 import { z } from "zod"
 import { freezeLegacyTransaction } from "@/lib/settlement"
 import {
@@ -174,6 +175,9 @@ const exportV2Schema = z.object({
     groupExpenses: z.array(legacyGroupExpenseSchema).optional(),
     settlements: z.array(legacySettlementSchema).optional(),
     settings: z.array(settingsSchema).optional(),
+    vaults: z.array(vaultSchema).optional(),
+    vaultMembers: z.array(vaultMemberSchema).optional(),
+    vaultEntries: z.array(vaultEntrySchema).optional(),
   }),
 })
 
@@ -199,6 +203,8 @@ export type ImportPreview = {
   categories: number
   friends: number
   personalExpenses: number
+  vaults: number
+  vaultEntries: number
 }
 
 function normalizeCategory(cat: z.infer<typeof categorySchema>) {
@@ -289,7 +295,7 @@ function legacyToTransactions(
 
 export function migrateExportToCurrent(raw: unknown): ExportPayload {
   const v1 = exportV1Schema.safeParse(raw)
-  if (v1.success) {
+  if (v1.success && !(raw && typeof raw === "object" && "exportVersion" in raw)) {
     const d = v1.data
     return {
       exportVersion: 1,
@@ -306,7 +312,11 @@ export function migrateExportToCurrent(raw: unknown): ExportPayload {
       },
     }
   }
-  return exportV2Schema.parse(raw)
+  const parsed = exportV2Schema.parse(raw)
+  for (const rows of [parsed.data.vaults??[],parsed.data.vaultMembers??[],parsed.data.vaultEntries??[]]) {
+    if (new Set(rows.map(r=>r.id)).size !== rows.length) throw new Error("Duplicate vault record IDs in backup.")
+  }
+  return parsed
 }
 
 export async function exportAllData(account?: Account): Promise<ExportPayload> {
@@ -319,6 +329,7 @@ export async function exportAllData(account?: Account): Promise<ExportPayload> {
     groupMembers,
     transactions,
     settings,
+    vaults, vaultMembers, vaultEntries,
   ] = await Promise.all([
     db.accounts.toArray(),
     db.friends.toArray(),
@@ -328,6 +339,7 @@ export async function exportAllData(account?: Account): Promise<ExportPayload> {
     db.groupMembers.toArray(),
     db.transactions.toArray(),
     db.settings.toArray(),
+    db.vaults.toArray(), db.vaultMembers.toArray(), db.vaultEntries.toArray(),
   ])
 
   const activeAccount = account ?? accounts[0]
@@ -346,6 +358,7 @@ export async function exportAllData(account?: Account): Promise<ExportPayload> {
       groupMembers,
       transactions,
       settings,
+      vaults, vaultMembers, vaultEntries,
     },
   }
 }
@@ -375,6 +388,8 @@ export function buildImportPreview(payload: ExportPayload): ImportPreview {
     categories: d.categories.length,
     friends: (d.friends ?? []).length,
     personalExpenses: d.personalExpenses.length,
+    vaults: d.vaults?.length ?? 0,
+    vaultEntries: d.vaultEntries?.length ?? 0,
   }
 }
 
@@ -388,6 +403,7 @@ async function clearAllData(): Promise<void> {
     db.groupMembers.clear(),
     db.transactions.clear(),
     db.settings.clear(),
+    db.vaults.clear(), db.vaultMembers.clear(), db.vaultEntries.clear(),
   ])
 }
 
@@ -405,6 +421,9 @@ async function writeImportData(payload: ExportPayload): Promise<void> {
   if (groups.length) await db.groups.bulkPut(groups)
   if (groupMembers.length) await db.groupMembers.bulkPut(groupMembers)
   if (transactions.length) await db.transactions.bulkPut(transactions.map(t => freezeLegacyTransaction(t, groupMembers.filter(m => m.groupId === t.groupId))))
+  if (d.vaults?.length) await db.vaults.bulkPut(d.vaults)
+  if (d.vaultMembers?.length) await db.vaultMembers.bulkPut(d.vaultMembers)
+  if (d.vaultEntries?.length) await db.vaultEntries.bulkPut(d.vaultEntries)
   if (d.friends?.length) await db.friends.bulkPut(d.friends)
   if (d.settings?.length) await db.settings.bulkPut(d.settings)
   if (d.accounts?.length) await db.accounts.bulkPut(d.accounts)
@@ -441,7 +460,7 @@ export async function importAllData(
   payload: ExportPayload,
   options: { mode: "replace" | "merge"; newUser?: AuthUser }
 ): Promise<void> {
-  if (payload.schemaVersion > SCHEMA_VERSION) {
+  if (payload.schemaVersion > SCHEMA_VERSION || payload.exportVersion > EXPORT_VERSION) {
     throw new Error("Backup was created with a newer app version.")
   }
 
@@ -462,6 +481,7 @@ export async function importAllData(
           db.transactions,
           db.settings,
           db.appMeta,
+          db.vaults, db.vaultMembers, db.vaultEntries,
         ],
         async () => {
           await clearAllData()
@@ -490,8 +510,25 @@ export async function importAllData(
           db.transactions,
           db.settings,
           db.appMeta,
+          db.vaults, db.vaultMembers, db.vaultEntries,
         ],
         async () => {
+          const vaultIds = new Map<string,string>()
+          const memberIds = new Map<string,string>()
+          for (const v of normalized.data.vaults??[]) vaultIds.set(v.id,await db.vaults.get(v.id)?crypto.randomUUID():v.id)
+          for (const m of normalized.data.vaultMembers??[]) memberIds.set(m.id,await db.vaultMembers.get(m.id)?crypto.randomUUID():m.id)
+          const incomingVaults = (normalized.data.vaults??[]).map(v=>({...v,id:vaultIds.get(v.id)!,ownerAccountId:v.ownerAccountId===currentAccountId?incomingAccountId:v.ownerAccountId}))
+          const incomingMembers = (normalized.data.vaultMembers??[]).map(m=>({...m,id:memberIds.get(m.id)!,vaultId:vaultIds.get(m.vaultId)??""}))
+          // A common prefix preserves ID ordering for entries tied on both timestamps.
+          const sourceEntries = normalized.data.vaultEntries??[]
+          const hasEntryCollision = (await db.vaultEntries.bulkGet(sourceEntries.map(e=>e.id))).some(Boolean)
+          const entryPrefix = hasEntryCollision ? `${crypto.randomUUID()}-` : ""
+          const incomingEntries = sourceEntries.map(e=>({...e,id:entryPrefix+e.id,vaultId:vaultIds.get(e.vaultId)??"",memberId:memberIds.get(e.memberId)??""}))
+          await db.vaults.bulkPut(incomingVaults)
+          await db.vaultMembers.bulkPut(incomingMembers)
+          await db.vaultEntries.bulkPut(incomingEntries)
+          // Preserve owners of other local accounts included in a whole-database backup.
+          if (normalized.data.accounts?.length) await db.accounts.bulkPut(normalized.data.accounts)
           const newCategories = dedupeCategories(
             normalized.data.categories.map(normalizeCategory),
             currentCategories
@@ -544,6 +581,7 @@ export async function importAllData(
             await db.friends
               .filter((f) => f.ownerAccountId === currentAccountId)
               .modify({ ownerAccountId: incomingAccountId })
+            await db.vaults.where("ownerAccountId").equals(currentAccountId).modify({ownerAccountId:incomingAccountId})
             await db.accounts.delete(currentAccountId)
           }
         }
