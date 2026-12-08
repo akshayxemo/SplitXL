@@ -4,9 +4,9 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 
 [Open SplitXL](https://split-xl.vercel.app/) · [Report an issue](https://github.com/akshayxemo/SplitXL/issues)
 
-![SplitXL dashboard showing personal balances, split member and expense counts, and recent activity](docs/images/dashboard.jpg)
+![SplitXL Home with Savings navigation, multiple savings goals and progress, split balances, and recent activity](docs/images/dashboard-savings-goals.jpg)
 
-*Current desktop dashboard, shown with fictional demo data.*
+*Current Home screen with Savings navigation and two visible savings goals. The third goal is accessible through the compact pagination controls. All names and records shown are fictional demo data.*
 
 ## What you can do
 
