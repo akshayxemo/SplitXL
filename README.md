@@ -17,10 +17,10 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 - **Repayments during a trip:** record money returned by a member while keeping expense entry open. Payments adjust balances without counting as spending.
 - **Final settlement:** see who owes whom, record partial or full payments, and archive finished splits.
 - **Useful analytics:** explore category, member, and monthly spending inside each split, with selectable charts and clear budget-overrun indicators.
-- **Savings vaults:** save toward a goal alone or with named members, log deposits and spending, view contribution trends, and export branded full-history PDFs or a vault CSV. Vaults stay separate from expense and settlement totals.
+- **Savings goals:** save toward a goal alone or with named members, log deposits and spending, view contribution trends, and export branded full-history PDFs or a savings CSV. Savings goals stay separate from expense and settlement totals.
 - **Personal expenses:** keep individual purchases separate, with categories, notes, per-expense budgets, and compact filters.
 - **Readable reports:** export branded personal or split PDFs with clear report headings, member summaries, chronological records, notes, and saved shares. Internal record IDs are omitted. Filenames include the subject and generation timestamp.
-- **Local backups:** export and restore JSON backups; export personal expenses and vault ledgers as CSV. PDF and CSV reports are separate from restorable JSON backups.
+- **Local backups:** export and restore JSON backups; export personal expenses and savings ledgers as CSV. PDF and CSV reports are separate from restorable JSON backups.
 - **Offline use:** use the app after its first successful load and caching. Install it as a PWA, choose light/dark/system appearance, and update through an in-app prompt.
 
 ## A typical split
@@ -33,11 +33,13 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 
 Current member and expense counts appear on Home, split cards, and the detail tabs. Refunds and repayments are tracked separately from expense counts and budget use.
 
-## Saving with Vaults
+## Saving with Savings goals
 
-Open **Vaults → New vault**, name your goal, and set a target. You are added as the first member; add other people from Members using just their names. **Add savings** logs money already saved outside the app, and **Spend from vault** records purchases from the shared balance. Spending is blocked when it would overdraw the vault, including at an earlier date.
+Open **Savings → New savings goal**, name your goal, and set a target. You are added as the first member; add other people from Members using just their names. **Add savings** logs money already saved outside the app, and **Spend savings** records purchases from the shared balance. Spending is blocked when it would overdraw the goal, including at an earlier date.
 
-Progress uses the current balance. Reaching the goal does not close the vault; you can keep adding or spending. Member contribution percentages describe deposits, not ownership or debts. Removed members remain in historical activity. Use Vault actions to edit, archive/restore, or export CSV/PDF; JSON backups include the full vault history.
+Progress uses the current balance. Reaching the goal does not close the goal; you can keep adding or spending. Member contribution percentages describe deposits, not ownership or debts. Removed members remain in historical activity. Use Savings goal actions to edit, archive/restore, or export CSV/PDF; JSON backups include the full savings history.
+
+Home shows two active savings goals at a time with each saved balance, target and progress. Use Previous/Next to browse more goals without expanding the card, or See all to open Savings. From a goal, **Analytics → Export analytics PDF** downloads the complete branded report with member totals, the six-month trend, notes and full chronological history. Internal IDs are omitted; CSV/PDF filenames identify the savings goal and generation time.
 
 ## Install and update
 
