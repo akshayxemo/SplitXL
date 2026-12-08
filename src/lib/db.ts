@@ -1,8 +1,40 @@
 import Dexie, { type EntityTable } from "dexie"
 import { freezeLegacyTransaction } from "@/lib/settlement"
 
-export const SCHEMA_VERSION = 6
-export const EXPORT_VERSION = 3
+export const SCHEMA_VERSION = 7
+export const EXPORT_VERSION = 4
+
+export interface Vault {
+  id: string
+  ownerAccountId: string
+  name: string
+  description?: string
+  targetPaise: number
+  isArchived: boolean
+  createdAt: string
+  updatedAt: string
+}
+export interface VaultMember {
+  id: string
+  vaultId: string
+  displayName: string
+  isCreator: boolean
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+export interface VaultEntry {
+  id: string
+  vaultId: string
+  memberId: string
+  type: "deposit" | "spend"
+  title: string
+  amountPaise: number
+  transactionDateTime: string
+  notes?: string
+  createdAt: string
+  updatedAt: string
+}
 
 export interface AuthUser {
   accountId: string
@@ -174,6 +206,9 @@ export interface LegacySettlementRecord {
 }
 
 class AppDatabase extends Dexie {
+  vaults!: EntityTable<Vault, "id">
+  vaultMembers!: EntityTable<VaultMember, "id">
+  vaultEntries!: EntityTable<VaultEntry, "id">
   accounts!: EntityTable<Account, "id">
   friends!: EntityTable<Friend, "id">
   categories!: EntityTable<Category, "id">
@@ -280,6 +315,11 @@ class AppDatabase extends Dexie {
       await tx.table("transactions").toCollection().modify((transaction: Transaction) => {
         Object.assign(transaction, freezeLegacyTransaction(transaction, members.filter(m => m.groupId === transaction.groupId)))
       })
+    })
+    this.version(7).stores({
+      vaults: "id, ownerAccountId",
+      vaultMembers: "id, vaultId",
+      vaultEntries: "id, vaultId, [vaultId+transactionDateTime]",
     })
   }
 }

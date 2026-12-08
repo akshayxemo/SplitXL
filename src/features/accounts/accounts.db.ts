@@ -40,8 +40,15 @@ export async function deleteAccountData(accountId: string): Promise<void> {
       db.transactions,
       db.settings,
       db.appMeta,
+      db.vaults, db.vaultMembers, db.vaultEntries,
     ],
     async () => {
+      const vaults = await db.vaults.where("ownerAccountId").equals(accountId).toArray()
+      for (const vault of vaults) {
+        await db.vaultEntries.where("vaultId").equals(vault.id).delete()
+        await db.vaultMembers.where("vaultId").equals(vault.id).delete()
+        await db.vaults.delete(vault.id)
+      }
       const groups = await db.groups.filter((g) => g.createdByAccountId === accountId).toArray()
       const groupIds = groups.map((g) => g.id)
 

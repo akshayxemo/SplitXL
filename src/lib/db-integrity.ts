@@ -1,5 +1,9 @@
+import { validateVaultLedger } from "@/features/vaults/vault-ledger"
 import {
   db,
+  type Vault,
+  type VaultMember,
+  type VaultEntry,
   type Account,
   type AppMeta,
   type AppSettings,
@@ -197,6 +201,17 @@ export async function validateDatabaseIntegrity(): Promise<IntegrityReport> {
     }
   }
 
+  const vaults = await db.vaults.toArray()
+  const vaultMembers = await db.vaultMembers.toArray()
+  const vaultEntries = await db.vaultEntries.toArray()
+  const vaultIds = new Set(vaults.map(v => v.id))
+  for (const v of vaults) {
+    try {
+      if (!accountIds.has(v.ownerAccountId)) throw new Error("Vault owner is missing.")
+      validateVaultLedger(v,vaultMembers.filter(m=>m.vaultId===v.id),vaultEntries.filter(e=>e.vaultId===v.id))
+    } catch (error) { issues.push({code:"invalid_vault",message:error instanceof Error?error.message:"Invalid vault",entityType:"vault",entityId:v.id}) }
+  }
+  for (const record of [...vaultMembers,...vaultEntries]) if (!vaultIds.has(record.vaultId)) issues.push({code:"orphan_vault_record",message:"A vault record references a missing vault.",entityType:"vault",entityId:record.id})
   return { valid: issues.length === 0, issues }
 }
 
@@ -227,6 +242,9 @@ export async function cleanupOrphans(scope: "group" | "account" | "full"): Promi
 }
 
 export type DatabaseSnapshot = {
+  vaults: Vault[]
+  vaultMembers: VaultMember[]
+  vaultEntries: VaultEntry[]
   accounts: Account[]
   friends: Friend[]
   categories: Category[]
@@ -249,6 +267,7 @@ export async function createDatabaseSnapshot(): Promise<DatabaseSnapshot> {
     transactions,
     settings,
     appMeta,
+    vaults, vaultMembers, vaultEntries,
   ] = await Promise.all([
     db.accounts.toArray(),
     db.friends.toArray(),
@@ -259,6 +278,7 @@ export async function createDatabaseSnapshot(): Promise<DatabaseSnapshot> {
     db.transactions.toArray(),
     db.settings.toArray(),
     db.appMeta.toArray(),
+    db.vaults.toArray(), db.vaultMembers.toArray(), db.vaultEntries.toArray(),
   ])
   return {
     accounts,
@@ -270,6 +290,7 @@ export async function createDatabaseSnapshot(): Promise<DatabaseSnapshot> {
     transactions,
     settings,
     appMeta,
+    vaults, vaultMembers, vaultEntries,
   }
 }
 
@@ -286,6 +307,7 @@ export async function restoreDatabaseSnapshot(snapshot: DatabaseSnapshot): Promi
       db.transactions,
       db.settings,
       db.appMeta,
+      db.vaults, db.vaultMembers, db.vaultEntries,
     ],
     async () => {
       await Promise.all([
@@ -298,7 +320,11 @@ export async function restoreDatabaseSnapshot(snapshot: DatabaseSnapshot): Promi
         db.transactions.clear(),
         db.settings.clear(),
         db.appMeta.clear(),
+        db.vaults.clear(), db.vaultMembers.clear(), db.vaultEntries.clear(),
       ])
+      if (snapshot.vaults.length) await db.vaults.bulkPut(snapshot.vaults)
+      if (snapshot.vaultMembers.length) await db.vaultMembers.bulkPut(snapshot.vaultMembers)
+      if (snapshot.vaultEntries.length) await db.vaultEntries.bulkPut(snapshot.vaultEntries)
       if (snapshot.accounts.length) await db.accounts.bulkPut(snapshot.accounts)
       if (snapshot.friends.length) await db.friends.bulkPut(snapshot.friends)
       if (snapshot.categories.length) await db.categories.bulkPut(snapshot.categories)
