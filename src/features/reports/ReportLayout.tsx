@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
 export function ReportText({ children, ...props }: ComponentProps<typeof Text> & { children?: ReactNode }) {
   return <Text {...props}>{Children.map(children, child => typeof child === "string" ? pdfText(child, false) : child)}</Text>
 }
-export function ReportPage({ reportType, title, subtitle, generatedAt, children }: { reportType: string; title: string; subtitle: string; generatedAt: string; children: ReactNode }) {
+export function ReportPage({ reportType, title, subtitle, generatedAt, children, footerLabel = "Private expense records" }: { footerLabel?: string; reportType: string; title: string; subtitle: string; generatedAt: string; children: ReactNode }) {
   return <Page size="A4" style={styles.page} wrap>
     <View style={styles.header} fixed>
       <View style={styles.brand}><Svg width={32} height={32} viewBox="0 0 512 512"><Rect width={512} height={512} rx={105} fill="#5034d5" /><Path d="M332 164H216c-31 0-52 18-52 44s21 44 52 44h24" fill="none" stroke="#ffffff" strokeWidth={34} strokeLinecap="round" /><Path d="M180 348h116c31 0 52-18 52-44s-21-44-52-44h-24" fill="none" stroke="#b5f3df" strokeWidth={34} strokeLinecap="round" /></Svg><View><Text style={styles.wordmark}>SplitXL</Text><Text style={styles.subtitle}>Clear records. Easy splits.</Text></View></View>
@@ -43,7 +43,7 @@ export function ReportPage({ reportType, title, subtitle, generatedAt, children 
       <ReportText style={styles.description}>{subtitle}</ReportText>
     </View>
     {children}
-    <View style={styles.footer} fixed><Text>SplitXL | Private expense records</Text><Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} /></View>
+    <View style={styles.footer} fixed><Text>SplitXL | {footerLabel}</Text><Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} /></View>
   </Page>
 }
 export function ReportSummary({ items }: { items: { label: string; value: string }[] }) {
@@ -70,7 +70,7 @@ export function ReportRecords({ records }: { records: ReportRecord[] }) {
     {records.map((record,index) => {
       const type = record.details.find(detail => detail.label === "Type")?.value
       const details = record.details.filter(detail => detail.label !== "Type")
-      const isReturn = type === "Repayment" || type === "Expense refund"
+      const isReturn = type === "Repayment" || type === "Expense refund" || type === "Savings added"
       return <View key={index} wrap={record.title.length + details.reduce((length,d) => length + d.label.length + d.value.length,0) > 1500} style={{ borderWidth: 0.5, borderColor: "#e5e2f0", borderLeftWidth: 3, borderLeftColor: isReturn ? "#168364" : "#5034d5", borderRadius: 6, padding: 12, marginBottom: 12 }}>
         <View wrap={false}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
