@@ -38,7 +38,11 @@ function CalculatorDraft({ initial, label, onApply, onCancel, onReturnFocus }: {
     if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); apply() }
   }}>
     <AlertDialogHeader><AlertDialogTitle>Calculator</AlertDialogTitle><AlertDialogDescription>For {label}. Apply fills this field; save the record separately.</AlertDialogDescription></AlertDialogHeader>
-    <div className="space-y-2"><label htmlFor={id} className="text-sm font-semibold">Calculation</label><Input ref={expressionRef} id={id} value={expression} onChange={event => setExpression(event.target.value)} placeholder="e.g. (120 + 80) ÷ 2" maxLength={120} autoComplete="off" aria-describedby={`${id}-result`} /></div>
+    <div className="space-y-2">
+      <label htmlFor={id} className="text-sm font-semibold">Calculation</label>
+      <div className="flex min-w-0 gap-2"><Input ref={expressionRef} id={id} value={expression} onChange={event => setExpression(event.target.value)} placeholder="e.g. (120 + 80) ÷ 2" maxLength={120} autoComplete="off" aria-describedby={`${id}-hint ${id}-result`} /><Button type="button" variant="outline" className="size-12 shrink-0 px-0 text-lg" aria-label="Percent" title="Percentage" onClick={() => setExpression(value => (value + "%").slice(0,120))}>%</Button></div>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">Discount: 1000 − 10% · Tax: 1000 + 18%</p>
+    </div>
     <div id={`${id}-result`} aria-live="polite" className="min-h-16 break-words rounded-xl border border-primary/20 bg-primary/5 p-3">
       {result ? <><p className="text-xl font-bold tabular-nums text-primary">{formatINR(result.paise)}</p><p className="text-xs text-muted-foreground">Rounded to the nearest paise</p></> : <p className="text-sm text-muted-foreground">{expression ? error : "Enter a calculation to see the result."}</p>}
     </div>
