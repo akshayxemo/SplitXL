@@ -79,6 +79,8 @@ Vaults are independent of shared expenses and settlement calculations. `Vault` h
 
 Schema 7 adds `vaults`, `vaultMembers` and `vaultEntries` without changing previous upgrade steps. Export format 4 includes them in JSON backups, import previews, replace/merge paths, integrity checks, snapshots/rollback and account deletion. Merge collisions remap the incoming vault, member and entry IDs together; old backups omit the collections and import as empty. The vault CSV includes chronological activity and running balances, escapes spreadsheet formulas, and omits IDs. Vault PDFs, automated recurring deposits and bank synchronization are not implemented.
 
+Home shows the two most recently updated active vaults owned by the current account beneath Your spending, reusing `VaultProgress`. Balances are reactive ledger totals after spending; archived vaults are excluded and a See all link opens Vaults.
+
 Vault screens reuse shared dialogs, calculator-enabled inputs and the date picker. Dialog state is local to its action; analytics derive all-time member totals and six local calendar months of inflows/outflows, including former members. Contributions mean total deposits, not ownership of the remaining money.
 
 ### Brand assets
