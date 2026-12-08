@@ -1,12 +1,12 @@
 # SplitXL architecture
 
-This document describes the implementation on the UI/reliability branch as of 2026-12-06. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
+This document describes the implementation on the UI/reliability branch as of 2026-12-08. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
 
 ## System overview
 
 SplitXL is a browser-only React and TypeScript single-page application built with Vite. The shared expense space is called a **split** in the interface. Internally it remains a `Group` for storage and route compatibility. Travel, dining, party, and other are visual split types, not separate calculation workflows.
 
-The app has no application backend or cloud ledger synchronization. Dexie manages IndexedDB on the current browser origin. Zustand persists local session identity and theme preferences in localStorage. A production service worker caches the application assets. `@vercel/analytics/react` is mounted by the app: local financial storage should not be described as a guarantee of zero external requests.
+The app has no application backend or cloud ledger synchronization. Dexie manages IndexedDB on the current browser origin. Zustand persists local session identity and theme preferences in localStorage. A production service worker caches the application assets. `UsageAnalytics` explicitly tracks React Router page transitions with `@vercel/analytics/react`. Route labels replace record IDs, and the before-send hook strips query strings/fragments; no ledger values or local device IDs are provided. `/dashboard` can be filtered in Vercel to separate dashboard visitors from landing visitors (see [usage analytics](usage-analytics.md)). The app sends web analytics requests: local financial storage should not be described as a guarantee of zero external requests.
 
 ```mermaid
 flowchart TD
@@ -45,6 +45,7 @@ flowchart TD
 | `/`, `/login` | Public introduction and local guest/session entry |
 | `/dashboard` | Current user's balances, shared activity, split shortcuts, personal spending summary |
 | `/groups`, `/groups/:id` | Splits list and expense/member/settlement workflows |
+| `/vaults`, `/vaults/:id` | Account-owned savings goals, members, activity, and analytics |
 | `/expenses` | Personal expense tracking with draft filters in a focused dialog |
 | `/friends`, `/categories` | Reusable contacts and expense categories |
 | `/reports`, `/insights` | PDF/print reporting and additional analytical views |
@@ -52,7 +53,7 @@ flowchart TD
 
 Authenticated routes require a local `AuthUser` in the Zustand store. This is session gating, not server authentication or a security boundary between people sharing a browser. `generateDeviceId` derives a local identifier from browser characteristics; it is not a credential.
 
-On mobile, Home, Splits, Personal, Settings, and More share the bottom navigation. More opens the secondary links and logout in a sheet. Desktop shows the primary and secondary links in a sidebar.
+On mobile, Home, Splits, Personal, Vaults, and More share the bottom navigation. More includes Settings and opens the secondary links and logout in a sheet. Desktop shows the primary and secondary links in a sidebar.
 
 Home and Splits cards, along with split detail tabs, show reactive counts of current members and expense records. The Members toolbar matches the active-member list; former members remain in the historical ledger. Refunds and repayments have separate counts in the expense timeline summary and do not inflate the expense count. Counts are derived from existing records rather than persisted aggregates.
 
@@ -70,6 +71,16 @@ The split detail screen includes an Analytics tab. `src/features/insights/SplitA
 
 `BudgetMeter` compares gross expense totals with the existing overall split budget. Up to the limit, the bar fills in the primary color. Above the limit, the bar scales to actual spending: the budget portion remains primary, and excess is red with an explicit amount and percentage. Expense entry previews the result of saving, replacing the previous amount when editing instead of adding it twice.
 
+### Savings vaults
+
+Vaults are independent of shared expenses and settlement calculations. `Vault` holds the owner, target, description and archive state; `VaultMember` holds a vault-local name, creator marker and active state; `VaultEntry` holds a deposit or spend, member, positive paise amount, title, event timestamp, notes and audit timestamps. The creator remains active. Removing another member preserves their entries; historical edits can retain that former member but new entries cannot select them.
+
+`features/vaults/vault-ledger.ts` is the pure source for ordering, validation and totals. Order is event time, creation time, then ID. Every prefix balance must be nonnegative; totals must remain safe integers. The mutation helpers validate ownership, archive state, identity and the complete candidate ledger inside the same Dexie write transaction. Edits and deletions cannot remove funding needed by later spending. Current balance determines target progress; crossing the target through an entry mutation triggers a brief, reduced-motion-aware celebration without closing the vault. No stored balance aggregates or member ownership shares exist.
+
+Schema 7 adds `vaults`, `vaultMembers` and `vaultEntries` without changing previous upgrade steps. Export format 4 includes them in JSON backups, import previews, replace/merge paths, integrity checks, snapshots/rollback and account deletion. Merge collisions remap the incoming vault, member and entry IDs together; old backups omit the collections and import as empty. The vault CSV includes chronological activity and running balances, escapes spreadsheet formulas, and omits IDs. Vault PDFs, automated recurring deposits and bank synchronization are not implemented.
+
+Vault screens reuse shared dialogs, calculator-enabled inputs and the date picker. Dialog state is local to its action; analytics derive all-time member totals and six local calendar months of inflows/outflows, including former members. Contributions mean total deposits, not ownership of the remaining money.
+
 ### Brand assets
 
 `public/brand-mark.svg` is the editable source mark. `BrandLogo` reuses it in the app shell, landing page, and login. The PNG variants are raster exports at their named dimensions; Android maskable artwork is full bleed with the symbol inside the central safe area, and Apple uses a 180px image. The ICO contains the 16px and 32px PNG variants. Versioned favicon URLs in `index.html` avoid reusing stale browser icons; the unversioned ICO/PNG fallbacks must contain the same artwork. Keep the PWA asset list in sync when changing those URLs. A local rasterizer such as `sharp-cli` can regenerate PNGs from the SVG without adding a runtime dependency.
@@ -78,7 +89,7 @@ The production manifest is generated by VitePWA; `index.html` must not include a
 
 ## Persistence and the financial model
 
-The current database is `splitxl_db`, with **schema version 6** and **export version 3**. Check the constants in `src/lib/db.ts` when changing these values.
+The current database is `splitxl_db`, with **schema version 7** and **export version 4**. Check the constants in `src/lib/db.ts` when changing these values.
 
 | Entity | Key relationships and role |
 | --- | --- |
