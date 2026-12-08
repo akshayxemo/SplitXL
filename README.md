@@ -12,6 +12,7 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 
 - **Shared splits:** organize travel, dining, parties, or other occasions; add members and an optional shared budget.
 - **Flexible sharing:** divide expenses equally, among selected people, by exact amounts, or by percentage. Preview each person's share before saving.
+- **Optional amount calculator:** calculate beside an amount or each member's exact share, then apply the result. You can always type amounts directly; the record is saved separately.
 - **Repayments during a trip:** record money returned by a member while keeping expense entry open. Payments adjust balances without counting as spending.
 - **Final settlement:** see who owes whom, record partial or full payments, and archive finished splits.
 - **Useful analytics:** explore category, member, and monthly spending inside each split, with selectable charts and clear budget-overrun indicators.

@@ -56,6 +56,7 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 
 - Reuse `Button`, `Input`, `Select`, `Textarea`, `FocusDialog`, `ConfirmationModal`, `ActionMenu`, and `StatusBadge`.
 - Keep form controls comfortably sized (shared inputs are 48px high), show labels, and use Lucide icons beside action labels. Give icon-only actions accessible names.
+- Reuse `AmountInput` for INR entry with its optional calculator. Keep direct typing available, and keep calculation drafts separate from saved form state. Applying/closing a calculator must never submit or dismiss its parent expense dialog; existing amount/share/payment validation still applies.
 - Use green bordered active status chips, amber for settling, blue for settled, and neutral for archived. Destructive actions use red treatment and an explicit confirmation.
 - Keep split-card management actions in their overflow menu. Do not crowd the title with multiple inline action buttons.
 - Mobile navigation uses the bottom bar, including **More** for secondary destinations. Desktop uses the sidebar.
