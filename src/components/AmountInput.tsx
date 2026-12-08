@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { calculateAmount } from "@/lib/calculator"
 import { formatINR } from "@/lib/money"
+import { cn } from "@/lib/utils"
 
 type AmountInputProps = Omit<ComponentProps<typeof Input>, "value" | "onChange"> & {
   value: string
@@ -12,11 +13,17 @@ type AmountInputProps = Omit<ComponentProps<typeof Input>, "value" | "onChange">
   label: string
 }
 
-export function AmountInput({ value, onValueChange, label, disabled, readOnly, ...props }: AmountInputProps) {
+export function AmountInput({ value, onValueChange, label, disabled, readOnly, className, ...props }: AmountInputProps) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   return <span className="flex min-w-0 items-center gap-2">
-    <Input {...props} aria-label={props["aria-label"] ?? label} inputMode="decimal" value={value} disabled={disabled} readOnly={readOnly} onChange={event => onValueChange(event.target.value)} />
+    <span className="relative min-w-0 flex-1">
+      <Input {...props} className={cn(className, value && !disabled && !readOnly && "pr-12")} aria-label={props["aria-label"] ?? label} inputMode="decimal" value={value} disabled={disabled} readOnly={readOnly} onChange={event => onValueChange(event.target.value)} />
+      {value && !disabled && !readOnly && <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1 text-muted-foreground" aria-label={`Clear ${label}`} title={`Clear ${label}`} onClick={event => {
+        onValueChange("")
+        event.currentTarget.parentElement?.querySelector("input")?.focus()
+      }}><X className="size-4" /></Button>}
+    </span>
     <Button ref={triggerRef} type="button" variant="outline" className="size-12 shrink-0 px-0" aria-label={`Calculate ${label}`} title={`Calculate ${label}`} disabled={disabled || readOnly} onClick={() => setOpen(true)}><Calculator className="size-5" /></Button>
     <AlertDialog open={open} onOpenChange={setOpen}>
       {open && <CalculatorDraft initial={value} label={label} onReturnFocus={() => triggerRef.current?.focus()} onCancel={() => setOpen(false)} onApply={amount => { onValueChange(amount); setOpen(false) }} />}
