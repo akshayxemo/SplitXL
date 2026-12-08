@@ -1,3 +1,4 @@
+import { AmountInput } from "@/components/AmountInput"
 import { useId, useState } from "react"
 import { format } from "date-fns"
 import { Check, X } from "lucide-react"
@@ -43,7 +44,7 @@ export function PaymentDialog({ groupId, members, transactions, debt, onClose }:
         <label htmlFor={`${id}-to`} className="space-y-2 text-sm font-semibold">Who received it?<Select id={`${id}-to`} value={to} onChange={e => setTo(e.target.value)} required><option value="">Choose member</option>{members.filter(m => (balances[m.id] ?? 0) > 0).map(m => <option key={m.id} value={m.id}>{m.displayName}{!m.isActive ? " (former member)" : ""}</option>)}</Select></label>
       </div>}
       {from && to && <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200">Up to {formatINR(limit)} can be recorded between these members.</p>}
-      <label htmlFor={`${id}-amount`} className="block space-y-2 text-sm font-semibold">Amount (₹)<Input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} required /></label>
+      <label htmlFor={`${id}-amount`} className="block space-y-2 text-sm font-semibold">Amount (₹)<AmountInput label="payment amount" id={`${id}-amount`} value={amount} onValueChange={setAmount} required /></label>
       <label htmlFor={`${id}-date`} className="block space-y-2 text-sm font-semibold">Paid on<Input id={`${id}-date`} type="datetime-local" step="1" value={dateTime} onChange={e => setDateTime(e.target.value)} required /></label>
       <label htmlFor={`${id}-note`} className="block space-y-2 text-sm font-semibold">Note (optional)<Textarea id={`${id}-note`} value={note} onChange={e => setNote(e.target.value)} placeholder="Cash, UPI reference, or other details" /></label>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

@@ -1,3 +1,4 @@
+import { AmountInput } from "@/components/AmountInput"
 import { ChevronLeft as ActionChevronLeft, ChevronRight as ActionChevronRight, Plus as ActionPlus, Save as ActionSave, X as ActionX } from "lucide-react"
 import { Archive, ArchiveRestore, Pencil, Trash2, Users, ReceiptText } from "lucide-react"
 import { ActionMenu } from "@/components/ActionMenu"
@@ -173,7 +174,7 @@ export function GroupsPage() {
               </div>
               <div>
                 <Label>Budget (₹, optional)</Label>
-                <Input inputMode="decimal" placeholder="Optional" value={budget} onChange={(e) => setBudget(e.target.value)} />
+                <AmountInput label="split budget" placeholder="Optional" value={budget} onValueChange={setBudget} />
               </div>
               <div className="sm:col-span-2">
                 <Label>Description</Label>

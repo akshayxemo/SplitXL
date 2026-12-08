@@ -1,3 +1,4 @@
+import { AmountInput } from "@/components/AmountInput"
 import { PaymentDialog } from "@/features/settlements/PaymentDialog"
 import { SplitAnalytics } from "@/features/insights/SplitAnalytics"
 import { CalendarDays as ActionCalendarDays, Check as ActionCheck, Eye as ActionEye, Pencil as ActionPencil, Plus as ActionPlus, Save as ActionSave, UserMinus as ActionUserMinus, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
@@ -275,7 +276,7 @@ export function GroupDetailPage() {
                   </div>
                   <div>
                     <Label>Amount (₹)</Label>
-                    <Input inputMode="decimal" placeholder="0.00" value={expenseForm.amount} onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })} />
+                    <AmountInput label="expense amount" placeholder="0.00" value={expenseForm.amount} onValueChange={amount => setExpenseForm({ ...expenseForm, amount })} />
                   </div>
                   <div>
                     <Label>Paid By</Label>
@@ -325,12 +326,13 @@ export function GroupDetailPage() {
                       {activeMembers.map((m) => (
                         <div key={m.id}>
                           <Label>{m.displayName} (₹)</Label>
-                          <Input
+                          <AmountInput
+                            label={`${m.displayName}'s share`}
                             value={expenseForm.manualShares[m.id] ?? ""}
-                            onChange={(e) =>
+                            onValueChange={(value) =>
                               setExpenseForm({
                                 ...expenseForm,
-                                manualShares: { ...expenseForm.manualShares, [m.id]: e.target.value },
+                                manualShares: { ...expenseForm.manualShares, [m.id]: value },
                               })
                             }
                           />
@@ -658,7 +660,7 @@ export function GroupDetailPage() {
           <p className="text-sm text-muted-foreground">{reviewTx.title} · {formatINR(reviewTx.amountPaise)}. Enter the original amount each person owed, including people who have since left. The amounts must add up to the expense total.</p>
           <p className="text-sm text-muted-foreground">This may change balances. A settled split with a remaining balance will return to settlement; an archived split stays archived until restored.</p>
           <label className="block text-sm font-medium">Paid by<Select value={reviewPayer} onChange={e => setReviewPayer(e.target.value)}><option value="">Choose a person</option>{data.members.map(m => <option value={m.id} key={m.id}>{m.displayName}{m.isActive ? "" : " (former member)"}</option>)}</Select></label>
-          {data.members.map(m => <label key={m.id} className="block text-sm font-medium">{m.displayName}{m.isActive ? "" : " (former member)"} · share (₹)<Input inputMode="decimal" value={reviewShares[m.id] ?? ""} onChange={e => setReviewShares({ ...reviewShares, [m.id]: e.target.value })} /></label>)}
+          {data.members.map(m => <label key={m.id} className="block text-sm font-medium">{m.displayName}{m.isActive ? "" : " (former member)"} · share (₹)<AmountInput label={`${m.displayName}'s reviewed share`} value={reviewShares[m.id] ?? ""} onValueChange={value => setReviewShares({ ...reviewShares, [m.id]: value })} /></label>)}
           <div className="rounded-xl bg-muted p-3"><label className="block text-sm font-medium">Missing a person?<Input value={historicalName} onChange={e => setHistoricalName(e.target.value)} placeholder="Person’s name" /></label><Button type="button" variant="outline" className="mt-2" onClick={async () => { try { await addHistoricalMemberForReview(groupId, historicalName); setHistoricalName(""); setReviewError("") } catch (err) { setReviewError(err instanceof Error ? err.message : "Could not add person.") } }}><ActionUserPlus /> Add former member</Button><p className="mt-2 text-xs text-muted-foreground">Added for historical records only.</p></div>
           {reviewError && <p role="alert" className="text-sm text-destructive">{reviewError}</p>}
           <Button type="submit"><ActionCheck /> Save reviewed shares</Button>

@@ -1,3 +1,4 @@
+import { AmountInput } from "@/components/AmountInput"
 import { CalendarDays as ActionCalendarDays, Check as ActionCheck, Plus as ActionPlus, RotateCcw as ActionRotateCcw, Save as ActionSave, X as ActionX } from "lucide-react"
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -224,7 +225,7 @@ export function ExpensesPage() {
               </div>
               <div>
                 <Label>Amount (₹)</Label>
-                <Input value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+                <AmountInput label="personal expense amount" value={form.amount} onValueChange={amount => setForm({ ...form, amount })} />
               </div>
               <div>
                 <Label>Category</Label>
