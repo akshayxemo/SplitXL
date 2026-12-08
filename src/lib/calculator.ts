@@ -1,25 +1,32 @@
 import { parseINR } from "@/lib/money"
-type Fraction = { n: bigint; d: bigint }
+type Fraction = { n: bigint; d: bigint; percent?: boolean }
 
-/** Four-operation arithmetic only; never evaluates JavaScript. Round once to paise. */
+/** Arithmetic and contextual percentages only; never evaluates JavaScript. Round once to paise. */
 export function calculateAmount(expression: string): { paise: number; value: string } {
   const input = expression.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/\s/g, "")
-  if (!input || expression.length > 120 || /\d\s+[\d.]|\.\s+\d/.test(expression) || !/^[\d.+*/()-]+$/.test(input)) throw new Error("Enter a calculation using numbers, +, −, ×, ÷ and parentheses.")
+  if (!input || expression.length > 120 || /\d\s+[\d.]|\.\s+\d/.test(expression) || !/^[\d.%+*/()-]+$/.test(input)) throw new Error("Enter a calculation using numbers, +, −, ×, ÷, % and parentheses.")
   let position = 0
   function primary(): Fraction {
     const char = input[position]
     if (char === "+" || char === "-") { position++; const value = primary(); return { ...value, n: char === "-" ? -value.n : value.n } }
+    let value: Fraction
     if (char === "(") {
       position++
-      const value = sum()
+      value = sum()
       if (input[position++] !== ")") throw new Error("Close each parenthesis.")
-      return value
+    } else {
+      const number = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(input.slice(position))?.[0]
+      if (!number) throw new Error("Complete the calculation before applying it.")
+      position += number.length
+      const [whole, decimal = ""] = number.split(".")
+      value = { n: BigInt((whole || "0") + decimal), d: 10n ** BigInt(decimal.length) }
     }
-    const number = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(input.slice(position))?.[0]
-    if (!number) throw new Error("Complete the calculation before applying it.")
-    position += number.length
-    const [whole, decimal = ""] = number.split(".")
-    return { n: BigInt((whole || "0") + decimal), d: 10n ** BigInt(decimal.length) }
+    if (input[position] === "%") {
+      if (value.percent) throw new Error("Use one percentage sign per value.")
+      position++
+      value = { n: value.n, d: value.d * 100n, percent: true }
+    }
+    return value
   }
   function product(): Fraction {
     let value = primary()
@@ -36,7 +43,10 @@ export function calculateAmount(expression: string): { paise: number; value: str
     let value = product()
     while (input[position] === "+" || input[position] === "-") {
       const operator = input[position++]
-      const next = product()
+      let next = product()
+      // A standalone percentage after + or - applies to the running subtotal.
+      // Multiplication/division consume percentages as ordinary fractions.
+      if (next.percent) next = { n: value.n * next.n, d: value.d * next.d }
       value = { n: value.n * next.d + (operator === "+" ? next.n : -next.n) * value.d, d: value.d * next.d }
     }
     return value
