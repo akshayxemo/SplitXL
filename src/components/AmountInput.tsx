@@ -52,11 +52,16 @@ function CalculatorDraft({ initial, label, onApply, onCancel, onReturnFocus }: {
     <AlertDialogHeader><AlertDialogTitle>Calculator</AlertDialogTitle><AlertDialogDescription>For {label}. Apply fills this field; save the record separately.</AlertDialogDescription></AlertDialogHeader>
     <div className="space-y-2">
       <label htmlFor={id} className="text-sm font-semibold">Calculation</label>
-      <div className="flex min-w-0 gap-2"><Input id={id} value={expression} inputMode="none" spellCheck={false} onChange={event => {
+      <div className="flex min-w-0 gap-2"><span className="relative min-w-0 flex-1"><Input className={cn((expression || inputError) && "pr-12")} id={id} value={expression} inputMode="none" spellCheck={false} onChange={event => {
         const next = event.target.value
         if (/^[0-9.\s%+*/()×÷−-]*$/.test(next)) setExpression(next)
         else setInputError("Use numbers, +, −, ×, ÷, %, decimals and parentheses only.")
-      }} placeholder="e.g. (120 + 80) ÷ 2" maxLength={120} autoComplete="off" aria-invalid={!!inputError} aria-describedby={`${id}-hint ${id}-result`} /><Button type="button" variant="outline" className="size-12 shrink-0 px-0 text-lg" aria-label="Percent" title="Percentage" onClick={() => setExpression(value => (value + "%").slice(0,120))}>%</Button></div>
+      }} placeholder="e.g. (120 + 80) ÷ 2" maxLength={120} autoComplete="off" aria-invalid={!!inputError} aria-describedby={`${id}-hint ${id}-result`} />
+        {(expression || inputError) && <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1 text-muted-foreground" aria-label="Clear calculation input" title="Clear calculation" onClick={() => {
+          setExpression("")
+          clearRef.current?.focus()
+        }}><X className="size-4" /></Button>}
+      </span><Button type="button" variant="outline" className="size-12 shrink-0 px-0 text-lg" aria-label="Percent" title="Percentage" onClick={() => setExpression(value => (value + "%").slice(0,120))}>%</Button></div>
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">Discount: 1000 − 10% · Tax: 1000 + 18%</p>
     </div>
     <div id={`${id}-result`} aria-live="polite" className="min-h-16 break-words rounded-xl border border-primary/20 bg-primary/5 p-3">
