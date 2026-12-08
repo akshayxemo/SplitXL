@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { ZodError } from "zod"
 import { CalendarDays, Check, X } from "lucide-react"
 import type { Vault, VaultEntry, VaultMember } from "@/lib/db"
 import { useAuthStore } from "@/stores/auth.store"
@@ -21,7 +22,7 @@ function useSave(onClose:()=>void) {
   async function save(action:()=>Promise<void>) {
     if(pending)return
     setPending(true);setError("")
-    try{await action();onClose()}catch(e){setError(e instanceof Error?e.message:"Could not save. Try again.")}finally{setPending(false)}
+    try{await action();onClose()}catch(e){setError(e instanceof ZodError?e.issues[0]?.message??"Check the entry fields.":e instanceof Error?e.message:"Could not save. Try again.")}finally{setPending(false)}
   }
   return {pending,error,save}
 }

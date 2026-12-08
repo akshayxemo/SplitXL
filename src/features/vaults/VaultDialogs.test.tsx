@@ -51,7 +51,7 @@ it("keeps the vault draft intact while nested date and calculator dialogs apply 
 })
 it("does not save or dismiss an incomplete entry",async()=>{
   await act(async()=>{document.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));await new Promise(resolve=>setTimeout(resolve,20))})
-  expect(document.querySelector('[role="alert"]')).not.toBeNull()
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe("A short description is required.")
   expect(close).not.toHaveBeenCalled();expect(saved).not.toHaveBeenCalled()
   expect(await db.vaultEntries.count()).toBe(0)
 })
