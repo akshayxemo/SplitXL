@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { formatDateTime } from "@/components/DateTimePickerModal"
 import type { Category, GroupMember, Transaction } from "@/lib/db"
+import { isTripRepayment } from "@/lib/member-payments"
 import { formatINR } from "@/lib/money"
 import { computeShares, getMemberDisplayName } from "@/lib/settlement"
 import { formatCategoryLabel } from "@/features/categories/categories.db"
@@ -64,7 +65,7 @@ export function TransactionTimeline({
                   </div>
                 </button>
                 <div className="flex items-center gap-2">
-                  <Badge className={tx.type !== "expense" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : undefined}>{tx.type === "settlement_payment" ? "Repayment · " : tx.type === "refund" ? "Refund · " : ""}{formatINR(tx.amountPaise)}</Badge>
+                  <Badge className={tx.type !== "expense" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : undefined}>{tx.type === "settlement_payment" ? isTripRepayment(tx) ? "Repayment / advance · " : "Settlement · " : tx.type === "refund" ? "Refund · " : ""}{formatINR(tx.amountPaise)}</Badge>
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -118,7 +119,7 @@ export function TransactionTimeline({
                     )
                   })()}
                   <p>
-                    <span className="text-muted-foreground">Type:</span> {tx.type.replace(/_/g, " ")}
+                    <span className="text-muted-foreground">Type:</span> {tx.type === "settlement_payment" ? isTripRepayment(tx) ? "Repayment / advance" : "Final settlement payment" : tx.type.replace(/_/g, " ")}
                   </p>
                   <p>
                     <span className="text-muted-foreground">Date & time:</span>{" "}
@@ -140,13 +141,13 @@ export function TransactionTimeline({
                   )}
                   {tx.type === "settlement_payment" && (
                     <p>
-                      <span className="text-muted-foreground">Settlement:</span>{" "}
+                      <span className="text-muted-foreground">Transfer:</span>{" "}
                       {getMemberDisplayName(members, tx.settlementFromMemberId ?? tx.paidByMemberId)} →{" "}
                       {getMemberDisplayName(members, tx.settlementToMemberId ?? "")}
                     </p>
                   )}
                   {tx.needsSplitReview && onReview && <Button size="sm" onClick={() => onReview(tx)}><ActionClipboardCheck /> Review shares</Button>}
-                  {!groupReadOnly && !tx.needsSplitReview && tx.type !== "settlement_payment" && (
+                  {!groupReadOnly && !tx.needsSplitReview && (tx.type !== "settlement_payment" || isTripRepayment(tx)) && (
                     <div className="flex gap-2 pt-2">
                       {onEdit && (
                         <Button variant="outline" size="sm" onClick={() => onEdit(tx)}>
@@ -170,8 +171,8 @@ export function TransactionTimeline({
       <ConfirmationModal
         open={!!deleteTarget}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Delete transaction?"
-        description="This action cannot be undone."
+        title={deleteTarget?.type === "settlement_payment" ? "Delete repayment / advance?" : "Delete transaction?"}
+        description={deleteTarget?.type === "settlement_payment" ? "Remove this recorded transfer and recalculate member balances. Expenses and their shares stay unchanged. This cannot be undone." : "This action cannot be undone."}
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={async () => {

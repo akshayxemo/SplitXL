@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest"
 import { db } from "@/lib/db"
 import { startSettlement, cancelSettlement, addGroupExpense, removeGroupMember } from "@/features/groups/groups.db"
-import { markSettlementPaid } from "@/features/settlements/settlements.db"
+import { deleteTripRepayment, markSettlementPaid } from "@/features/settlements/settlements.db"
 import { computeNetBalances, computeSettlementProgress } from "@/lib/settlement"
 import { sumGroupExpenses } from "@/features/transactions/transactions.db"
 import { addRefund } from "@/features/transactions/transactions.db"
@@ -151,4 +151,75 @@ it("rejects advance amounts that would overflow integer-paise balances",async()=
   await markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:Number.MAX_SAFE_INTEGER})
   await expect(markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:1})).rejects.toThrow("too large")
   expect(await db.transactions.count()).toBe(1)
+})
+
+it("edits and deletes a mistaken trip repayment without changing expenses or duplicating credit", async () => {
+  await tripExpense()
+  const originalExpenses = await db.transactions.toArray()
+  const payment = await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 300000, note: "Wrong amount" })
+  const edited = await markSettlementPaid({ groupId: "g", repaymentId: payment.id, fromMemberId: "b", toMemberId: "a", amountPaise: 250000, note: "Corrected", transactionDateTime: now })
+  expect(edited).toMatchObject({ id: payment.id, createdAt: payment.createdAt, paymentPhase: "trip", amountPaise: 250000, notes: "Corrected", transactionDateTime: now })
+  let data = await ledger()
+  expect(data.transactions).toHaveLength(2)
+  expect(computeNetBalances(data.transactions,data.members)).toEqual({ a: -50000, b: 50000 })
+  await markSettlementPaid({ groupId: "g", repaymentId: payment.id, fromMemberId: "a", toMemberId: "b", amountPaise: 10000 })
+  data = await ledger()
+  expect(computeNetBalances(data.transactions,data.members)).toEqual({ a: 210000, b: -210000 })
+  await deleteTripRepayment(payment.id)
+  expect(await db.transactions.toArray()).toEqual(originalExpenses)
+  expect((await db.groups.get("g"))?.status).toBe("active")
+})
+it("keeps final settlement payments protected even if a split becomes active again", async () => {
+  await tripExpense()
+  await startSettlement("g")
+  const payment = await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 100000 })
+  expect(payment.paymentPhase).toBe("settlement")
+  const input = { groupId: "g", repaymentId: payment.id, fromMemberId: "b", toMemberId: "a", amountPaise: 50000 }
+  for (const status of ["settlement_in_progress","active","settled","archived"] as const) {
+    await db.groups.update("g",{ status })
+    await expect(markSettlementPaid(input)).rejects.toThrow()
+    await expect(deleteTripRepayment(payment.id)).rejects.toThrow()
+  }
+  expect((await db.transactions.get(payment.id))?.amountPaise).toBe(100000)
+})
+it("recognizes legacy trip repayments conservatively and preserves their marker in JSON backups", async () => {
+  await db.accounts.add({ id: "a", displayName: "A", createdAt: now, updatedAt: now })
+  const payment = await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 200000 })
+  await db.transactions.update(payment.id,{ paymentPhase: undefined })
+  await markSettlementPaid({ groupId: "g", repaymentId: payment.id, fromMemberId: "b", toMemberId: "a", amountPaise: 150000 })
+  const final = { ...payment, id: "protected", title: "Member repayment", paymentPhase: "settlement" as const }
+  await db.transactions.add(final)
+  await importAllData(parseImportFile(JSON.stringify(await exportAllData())),{ mode: "replace" })
+  expect((await db.transactions.get(payment.id))?.paymentPhase).toBe("trip")
+  expect((await db.transactions.get(final.id))?.paymentPhase).toBe("settlement")
+  await expect(deleteTripRepayment(final.id)).rejects.toThrow("protected")
+  await db.transactions.update(final.id,{ paymentPhase: undefined, title: "Settlement payment" })
+  await expect(deleteTripRepayment(final.id)).rejects.toThrow("protected")
+  await deleteTripRepayment(payment.id)
+  expect(await db.transactions.count()).toBe(1)
+})
+it("rejects invalid corrections atomically and does not edit an expense or another split's payment", async () => {
+  await tripExpense()
+  const payment = await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 200000 })
+  const input = { groupId: "g", repaymentId: payment.id, fromMemberId: "b", toMemberId: "a", amountPaise: 100000 }
+  for (const changes of [{ amountPaise: 0 },{ amountPaise: 1.5 },{ fromMemberId: "missing" },{ toMemberId: "b" },{ repaymentId: "missing" },{ transactionDateTime: "2999-01-01T00:00:00Z" }]) {
+    await expect(markSettlementPaid({ ...input,...changes })).rejects.toThrow()
+    expect(await db.transactions.get(payment.id)).toEqual(payment)
+  }
+  const expense = (await db.transactions.toArray()).find(t => t.type === "expense")!
+  await expect(markSettlementPaid({ ...input,repaymentId: expense.id })).rejects.toThrow("protected")
+  await db.groups.add({ id: "other", name: "Other", createdByAccountId: "a", status: "active", createdAt: now, updatedAt: now })
+  await expect(markSettlementPaid({ ...input,groupId: "other" })).rejects.toThrow("protected")
+  await db.groups.update("g",{ status: "archived" })
+  await expect(deleteTripRepayment(payment.id)).rejects.toThrow()
+  expect(await db.transactions.get(payment.id)).toEqual(payment)
+})
+it("serializes competing repayment edit and delete without recreating a removed payment", async () => {
+  const payment = await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 200000 })
+  const results = await Promise.allSettled([
+    deleteTripRepayment(payment.id),
+    markSettlementPaid({ groupId: "g", repaymentId: payment.id, fromMemberId: "b", toMemberId: "a", amountPaise: 100000 }),
+  ])
+  expect(results[0].status).toBe("fulfilled")
+  expect(await db.transactions.get(payment.id)).toBeUndefined()
 })

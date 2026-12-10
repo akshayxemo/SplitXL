@@ -1,3 +1,5 @@
+import { Pencil, Trash2 } from "lucide-react"
+import { isTripRepayment } from "@/lib/member-payments"
 import { Handshake as ActionHandshake, Undo2 as ActionUndo2, Wallet as ActionWallet } from "lucide-react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Button } from "@/components/ui/button"
@@ -14,7 +16,7 @@ import {
   simplifyDebts,
 } from "@/lib/settlement"
 import { cancelSettlement, startSettlement } from "@/features/groups/groups.db"
-import { getSettlementHistory } from "@/features/settlements/settlements.db"
+import { deleteTripRepayment, getSettlementHistory } from "@/features/settlements/settlements.db"
 import { useState } from "react"
 import { PaymentDialog } from "@/features/settlements/PaymentDialog"
 import { formatDateTime } from "@/components/DateTimePickerModal"
@@ -28,6 +30,8 @@ interface SettlementsPanelProps {
 export function SettlementsPanel({ groupId, members, transactions }: SettlementsPanelProps) {
   const [payment, setPayment] = useState<{ fromMemberId: string; toMemberId: string; amountPaise: number } | null>(null)
   const [showAdvance, setShowAdvance] = useState(false)
+  const [editingRepayment, setEditingRepayment] = useState<Transaction | null>(null)
+  const [deleteRepayment, setDeleteRepayment] = useState<Transaction | null>(null)
   const [confirmStart, setConfirmStart] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
 
@@ -65,7 +69,8 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
       {group.status === "active" && <p className="text-sm text-muted-foreground">Record a repayment or advance at any time and keep adding expenses. Start settlement only when the split is finished.</p>}
       <Card>
         <CardHeader>
-          <CardTitle>Outstanding Settlements</CardTitle>
+          <CardTitle>Suggested net settlements</CardTitle>
+          <p className="text-sm text-muted-foreground">Suggestions combine everyone’s net balances and may route payment through another member. A recorded repayment or advance affects only its sender and recipient; expense shares stay unchanged.</p>
         </CardHeader>
         <CardContent className="space-y-3">
           {transactions.some(t => t.needsSplitReview) ? (
@@ -121,13 +126,18 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
                 <span className="text-muted-foreground">
                   {formatINR(record.amountPaise)} · {formatDateTime(record.transactionDateTime)}
                 </span>
+                {group.status === "active" && isTripRepayment(record) && <div className="flex w-full gap-2 pt-1">
+                  <Button variant="outline" size="sm" disabled={transactions.some(t => t.needsSplitReview)} onClick={() => setEditingRepayment(record)}><Pencil />Edit</Button>
+                  <Button variant="destructive" size="sm" onClick={() => setDeleteRepayment(record)}><Trash2 />Delete</Button>
+                </div>}
               </div>
             ))
           )}
         </CardContent>
       </Card>
 
-      {(payment || showAdvance) && <PaymentDialog groupId={groupId} members={members} transactions={transactions} debt={payment ?? undefined} allowAdvance={group.status === "active"} onClose={() => { setPayment(null); setShowAdvance(false) }} />}
+      {(payment || showAdvance || editingRepayment) && <PaymentDialog repayment={editingRepayment ?? undefined} groupId={groupId} members={members} transactions={transactions} debt={payment ?? undefined} allowAdvance={group.status === "active"} onClose={() => { setPayment(null); setShowAdvance(false); setEditingRepayment(null) }} />}
+      <ConfirmationModal open={!!deleteRepayment} onOpenChange={open => { if (!open) setDeleteRepayment(null) }} title="Delete repayment / advance?" description="Remove this recorded transfer and recalculate member balances. Expenses and their shares stay unchanged. This cannot be undone." confirmLabel="Delete repayment" variant="destructive" onConfirm={async () => { if (deleteRepayment) await deleteTripRepayment(deleteRepayment.id); setDeleteRepayment(null) }} />
       <ConfirmationModal
         open={confirmStart}
         onOpenChange={setConfirmStart}

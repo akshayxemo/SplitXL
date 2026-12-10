@@ -152,6 +152,7 @@ export interface Transaction {
   refundOfTransactionId?: string
   settlementFromMemberId?: string
   settlementToMemberId?: string
+  paymentPhase?: "trip" | "settlement"
   notes?: string
   transactionDateTime: string
   createdAt: string

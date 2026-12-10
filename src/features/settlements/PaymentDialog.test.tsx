@@ -31,3 +31,24 @@ it("keeps final settlement payment directions and limit visible",async()=>{
  expect(document.body.textContent).toContain("Up to ₹200.00")
  expect(document.body.textContent).not.toContain("After this payment")
 })
+it("prefills a repayment correction and previews its replacement instead of counting it twice",async()=>{
+ const close=vi.fn()
+ const repayment={id:"p",groupId:"g",type:"settlement_payment" as const,title:"Member repayment",paymentPhase:"trip" as const,amountPaise:200000,paidByMemberId:"b",settlementFromMemberId:"b",settlementToMemberId:"a",transactionDateTime:now,notes:"Original note",createdAt:now,updatedAt:now}
+ await act(async()=>root.render(<PaymentDialog groupId="g" members={members} transactions={[repayment]} repayment={repayment} allowAdvance onClose={close}/>))
+ expect(document.body.textContent).toContain("Sam is owed ₹2,000.00")
+ expect(document.querySelector("textarea")?.value).toBe("Original note")
+ await change(document.querySelector<HTMLInputElement>('[aria-label="payment amount"]')!,"1000")
+ expect(document.body.textContent).toContain("Sam is owed ₹1,000.00")
+ await act(async()=>document.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})))
+ expect(markSettlementPaid).toHaveBeenCalledWith(expect.objectContaining({repaymentId:"p",amountPaise:100000,note:"Original note",fromMemberId:"b",toMemberId:"a"}))
+ expect(close).toHaveBeenCalledOnce()
+})
+it("cancels a repayment edit without writing changes",async()=>{
+ const close=vi.fn()
+ const repayment={id:"p",groupId:"g",type:"settlement_payment" as const,title:"Member repayment",amountPaise:200000,paidByMemberId:"b",settlementToMemberId:"a",transactionDateTime:now,createdAt:now,updatedAt:now}
+ await act(async()=>root.render(<PaymentDialog groupId="g" members={members} transactions={[repayment]} repayment={repayment} allowAdvance onClose={close}/>))
+ await change(document.querySelector<HTMLInputElement>('[aria-label="payment amount"]')!,"1")
+ await act(async()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Cancel")!.click())
+ expect(close).toHaveBeenCalledOnce()
+ expect(markSettlementPaid).not.toHaveBeenCalled()
+})
