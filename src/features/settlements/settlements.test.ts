@@ -61,8 +61,6 @@ it("validates active repayments atomically and retains former members and backup
   await db.accounts.add({ id: "a", displayName: "A", createdAt: now, updatedAt: now })
   await tripExpense()
   for (const input of [
-    { fromMemberId: "a", toMemberId: "b", amountPaise: 100 },
-    { fromMemberId: "b", toMemberId: "a", amountPaise: 200001 },
     { fromMemberId: "missing", toMemberId: "a", amountPaise: 100 },
     { fromMemberId: "b", toMemberId: "b", amountPaise: 100 },
     { fromMemberId: "b", toMemberId: "a", amountPaise: 1.5 },
@@ -74,28 +72,31 @@ it("validates active repayments atomically and retains former members and backup
   await removeGroupMember("b")
   const input = { groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 150000, note: "Cash" }
   const results = await Promise.allSettled([markSettlementPaid(input),markSettlementPaid(input)])
-  expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1)
+  expect(results.filter(result => result.status === "fulfilled")).toHaveLength(2)
   const backup = parseImportFile(JSON.stringify(await exportAllData()))
   await importAllData(backup,{ mode: "replace" })
   const data = await ledger()
   expect(data.transactions.find(t => t.type === "settlement_payment")?.notes).toBe("Cash")
-  expect(computeNetBalances(data.transactions,data.members)).toEqual({ a: 50000, b: -50000 })
+  expect(computeNetBalances(data.transactions,data.members)).toEqual({ a: -100000, b: 100000 })
   await db.groups.update("g",{ status: "archived" })
   await expect(markSettlementPaid({ ...input, amountPaise: 100 })).rejects.toThrow()
 })
-it("includes expense refunds in repayment limits and blocks unresolved history", async () => {
+it("includes refunds in advance credit, blocks unresolved history and caps final settlement", async () => {
   await tripExpense()
   const expense = (await db.transactions.toArray())[0]
   await addRefund({ groupId: "g", refundOfTransactionId: expense.id, title: "Room discount", amountPaise: 100000, paidByMemberId: "a", splitData: { method: "equal_all" }, transactionDateTime: now })
-  await expect(markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 150001 })).rejects.toThrow()
   await db.transactions.update(expense.id,{ needsSplitReview: true })
   await expect(markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 100000 })).rejects.toThrow("Review")
   await db.transactions.update(expense.id,{ needsSplitReview: false })
-  await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 150000 })
+  await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 200000 })
   const data = await ledger()
-  expect(computeNetBalances(data.transactions,data.members)).toEqual({ a: 0, b: 0 })
+  expect(computeNetBalances(data.transactions,data.members)).toEqual({ a: -50000, b: 50000 })
   expect(sumGroupExpenses(data.transactions)).toBe(400000)
   expect((await db.groups.get("g"))?.status).toBe("active")
+  await startSettlement("g")
+  await expect(markSettlementPaid({groupId:"g",fromMemberId:"a",toMemberId:"b",amountPaise:50001})).rejects.toThrow("exceeds")
+  await markSettlementPaid({groupId:"g",fromMemberId:"a",toMemberId:"b",amountPaise:50000})
+  expect((await db.groups.get("g"))?.status).toBe("settled")
 })
 it("accepts the actual debtor-creditor pair even when simplification suggests a different route", async () => {
   await db.groupMembers.bulkAdd(["c","d"].map(id => ({ id, groupId: "g", displayName: id, isActive: true, createdAt: now, updatedAt: now })))
@@ -117,4 +118,37 @@ it("allows cancelling final settlement when only earlier trip repayments exist",
   await markSettlementPaid({ groupId: "g", fromMemberId: "b", toMemberId: "a", amountPaise: 50000 })
   await expect(cancelSettlement("g")).rejects.toThrow("new payments")
   expect((await db.groups.get("g"))?.status).toBe("settlement_in_progress")
+})
+
+it("carries ₹2,000 paid against ₹200 owed through future expenses and final settlement",async()=>{
+  await addGroupExpense({groupId:"g",title:"First purchase",amountPaise:40000,paidByMemberId:"a",splitData:{method:"equal_all"},transactionDateTime:now})
+  await markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:200000})
+  async function balances(){const d=await ledger();return computeNetBalances(d.transactions,d.members)}
+  expect(await balances()).toEqual({a:-180000,b:180000})
+  await addGroupExpense({groupId:"g",title:"Further spending",amountPaise:240000,paidByMemberId:"a",splitData:{method:"equal_all"},transactionDateTime:now})
+  expect(await balances()).toEqual({a:-60000,b:60000})
+  await addGroupExpense({groupId:"g",title:"Credit exhausted",amountPaise:120000,paidByMemberId:"a",splitData:{method:"equal_all"},transactionDateTime:now})
+  expect(await balances()).toEqual({a:0,b:0})
+  expect((await db.groups.get("g"))?.status).toBe("active")
+  await addGroupExpense({groupId:"g",title:"Beyond credit",amountPaise:40000,paidByMemberId:"a",splitData:{method:"equal_all"},transactionDateTime:now})
+  expect(await balances()).toEqual({a:20000,b:-20000})
+  expect(sumGroupExpenses((await ledger()).transactions)).toBe(440000)
+  await startSettlement("g")
+  await expect(markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:20001})).rejects.toThrow("exceeds")
+  await markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:20000})
+  expect((await db.groups.get("g"))?.status).toBe("settled")
+})
+it("allows advances before expenses and calculates the money to return if credit remains",async()=>{
+  await markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:200000})
+  await addGroupExpense({groupId:"g",title:"Trip spending",amountPaise:280000,paidByMemberId:"a",splitData:{method:"equal_all"},transactionDateTime:now})
+  const d=await ledger()
+  expect(computeNetBalances(d.transactions,d.members)).toEqual({a:-60000,b:60000})
+  await startSettlement("g")
+  await markSettlementPaid({groupId:"g",fromMemberId:"a",toMemberId:"b",amountPaise:60000})
+  expect((await db.groups.get("g"))?.status).toBe("settled")
+})
+it("rejects advance amounts that would overflow integer-paise balances",async()=>{
+  await markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:Number.MAX_SAFE_INTEGER})
+  await expect(markSettlementPaid({groupId:"g",fromMemberId:"b",toMemberId:"a",amountPaise:1})).rejects.toThrow("too large")
+  expect(await db.transactions.count()).toBe(1)
 })

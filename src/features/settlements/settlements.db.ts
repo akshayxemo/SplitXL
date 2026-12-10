@@ -22,12 +22,13 @@ export async function markSettlementPaid(input: {
   if (transactions.some(t => t.needsSplitReview)) throw new Error("Review older splits before recording a payment.")
   if (!members.some(m => m.id === input.fromMemberId) || !members.some(m => m.id === input.toMemberId)) throw new Error("Choose members from this split.")
   const balances = computeNetBalances(transactions, members)
-  // During a trip, record the actual debtor-to-creditor payment, even if the
-  // simplified suggestions happen to route it through someone else.
-  const remaining = group.status === "active"
-    ? Math.min(-(balances[input.fromMemberId] ?? 0), balances[input.toMemberId] ?? 0)
-    : simplifyDebts(balances).find(d => d.fromMemberId === input.fromMemberId && d.toMemberId === input.toMemberId)?.amountPaise ?? 0
-  if (remaining <= 0 || input.amountPaise > remaining) throw new Error("Payment exceeds the remaining balance. Check who owes and who is owed.")
+  // Active splits record actual money exchanged, including advance credit.
+  // Final settlement still caps each payment at the current suggested debt.
+  if (group.status === "settlement_in_progress") {
+    const remaining = simplifyDebts(balances).find(d => d.fromMemberId === input.fromMemberId && d.toMemberId === input.toMemberId)?.amountPaise ?? 0
+    if (remaining <= 0 || input.amountPaise > remaining) throw new Error("Payment exceeds the remaining balance. Check who owes and who is owed.")
+  }
+  if (!Number.isSafeInteger((balances[input.fromMemberId] ?? 0) + input.amountPaise) || !Number.isSafeInteger((balances[input.toMemberId] ?? 0) - input.amountPaise)) throw new Error("This payment would make the balance too large to track precisely.")
   const now = new Date().toISOString()
   const paidAt = input.transactionDateTime ?? now
   if (Number.isNaN(new Date(paidAt).getTime()) || new Date(paidAt).getTime() > Date.now() + 60000) throw new Error("Choose a valid payment date and time, no later than now.")
