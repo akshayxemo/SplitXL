@@ -27,6 +27,7 @@ interface SettlementsPanelProps {
 
 export function SettlementsPanel({ groupId, members, transactions }: SettlementsPanelProps) {
   const [payment, setPayment] = useState<{ fromMemberId: string; toMemberId: string; amountPaise: number } | null>(null)
+  const [showAdvance, setShowAdvance] = useState(false)
   const [confirmStart, setConfirmStart] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
 
@@ -60,7 +61,8 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
         )}
       </div>
 
-      {group.status === "active" && <p className="text-sm text-muted-foreground">Record a repayment at any time and keep adding expenses. Start settlement only when the split is finished.</p>}
+      {group.status === "active" && <Button variant="outline" className="border-emerald-500/40 bg-emerald-500/5 text-emerald-800 hover:bg-emerald-500/10 dark:text-emerald-200" disabled={transactions.some(t => t.needsSplitReview)} onClick={() => setShowAdvance(true)}><ActionWallet />Repayment / advance</Button>}
+      {group.status === "active" && <p className="text-sm text-muted-foreground">Record a repayment or advance at any time and keep adding expenses. Start settlement only when the split is finished.</p>}
       <Card>
         <CardHeader>
           <CardTitle>Outstanding Settlements</CardTitle>
@@ -125,7 +127,7 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
         </CardContent>
       </Card>
 
-      {payment && <PaymentDialog groupId={groupId} members={members} transactions={transactions} debt={payment} onClose={() => setPayment(null)} />}
+      {(payment || showAdvance) && <PaymentDialog groupId={groupId} members={members} transactions={transactions} debt={payment ?? undefined} allowAdvance={group.status === "active"} onClose={() => { setPayment(null); setShowAdvance(false) }} />}
       <ConfirmationModal
         open={confirmStart}
         onOpenChange={setConfirmStart}
