@@ -2,11 +2,13 @@
 
 ## Money returned during a trip
 
-Open a split's **Expenses** tab and choose **Record repayment**. Select the member who paid, the member who received it, the amount, and when the payment happened. Add an optional cash/UPI reference or note, then save. The repayment appears in green alongside expenses, ordered by its payment date/time. You can also record a suggested payment from **Settlements** while the split is active.
+Open a split's **Expenses** tab and choose **Repayment / advance**. Select the member who paid, the member who received it, the amount, and when the payment happened. Add an optional cash/UPI reference or note, then save. The repayment appears in green alongside expenses, ordered by its payment date/time. You can also record a suggested payment from **Settlements** while the split is active.
 
 Example: Alex pays ₹4,000 for a hotel shared equally with Sam. Sam owes Alex ₹2,000. Sam returns ₹1,000 during the trip. Record that repayment: Sam now owes ₹1,000, spending remains ₹4,000, and the split stays active for more expenses. Future expenses and recorded repayments update the remaining balances automatically.
 
-Payments can be partial or cover the remaining amount. A fully repaid active split stays active until you explicitly start final settlement. Former members with historical balances remain available. The form accepts debtor-to-creditor repayments up to the smaller of the sender's outstanding debt and recipient's outstanding credit; it does not record advances beyond an existing balance. Invalid amounts, overpayments, future dates, and unresolved allocation reviews are blocked. Payment records are retained in JSON backups and reports.
+Payments can be partial, cover the remaining debt, or include an advance—even before any expenses exist. Choose any two distinct members. A fully repaid active split stays active until you explicitly start final settlement. Former members remain available. The dialog previews both members' resulting net balances. Invalid amounts, unsafe integer balances, future dates, and unresolved allocation reviews are blocked. Final settlement still caps payments at the remaining suggested amount.
+
+Advance example: Sam owes Alex ₹200 and sends ₹2,000. Sam now has ₹1,800 credit, so Alex owes Sam ₹1,800. If Alex pays another ₹2,400 shared equally, Sam's ₹1,200 share reduces that credit to ₹600. If the trip ends there, Alex returns ₹600 to Sam. If Sam's cumulative shares use up the advance and go ₹200 beyond it, Sam owes Alex ₹200 instead. Do not add a second expense for the advance; it is already accounted for by the payment ledger. Payment records are retained in JSON backups and reports.
 
 Use **Start settlement** when the trip is finished and you want to lock ordinary expense/member changes. Cancellation is allowed before any new payments are recorded in that settlement phase; earlier trip repayments remain in the ledger. Recording payments only logs money already exchanged; the app does not transfer money.
 

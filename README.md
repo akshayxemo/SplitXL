@@ -14,7 +14,7 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 - **Flexible sharing:** divide expenses equally, among selected people, by exact amounts, or by percentage. Preview each person's share before saving.
 - **Optional amount calculator:** calculate beside an amount or each member's exact share, then apply the result. You can always type amounts directly; the record is saved separately.
   Use `%` for discounts or taxes: `1000 − 10%` gives `900`, `1000 + 18%` gives `1180`, and `1000 × 18%` gives `180`.
-- **Repayments during a trip:** record money returned by a member while keeping expense entry open. Payments adjust balances without counting as spending.
+- **Repayments during a trip:** record repayments or advances—even above current debt or before expenses—while keeping expense entry open. Unused advance credit adjusts future balances automatically. Payments adjust balances without counting as spending.
 - **Final settlement:** see who owes whom, record partial or full payments, and archive finished splits.
 - **Useful analytics:** explore category, member, and monthly spending inside each split, with selectable charts and clear budget-overrun indicators.
 - **Savings goals:** save toward a goal alone or with named members, log deposits and spending, view contribution trends, and export branded full-history PDFs or a savings CSV. Savings goals stay separate from expense and settlement totals.
@@ -27,7 +27,7 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 
 1. Create a split and add the participants.
 2. Add expenses, choose who paid, and confirm the shares.
-3. Use **Record repayment** whenever someone returns money. Continue adding expenses normally.
+3. Use **Repayment / advance** whenever someone returns money. Continue adding expenses normally.
 4. Explore **Analytics** or export a full-history report.
 5. When the plan is finished, choose **Start settlement**. This locks ordinary expense/member changes while you record remaining payments.
 

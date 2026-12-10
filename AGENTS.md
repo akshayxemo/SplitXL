@@ -40,8 +40,8 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - New and edited expenses/refunds must store `allocatedShares`. Their sum must equal the transaction amount. Membership changes must not redistribute historical expenses.
 - Include former members when calculating or displaying historical balances and reports. Use active members for ordinary new expense entry.
 - Refunds reverse expense balance effects. Settlement payments change balances without becoming spending.
-- Active splits allow member repayments through the existing `settlement_payment` type without locking expenses or marking the split settled. Validate sender/recipient against current net debt/credit. Keep final settlement's payment cap and completion behavior intact; cancellation considers payments recorded since that settlement started.
-- Keep payment validation and its write in one Dexie transaction; simultaneous submissions must not overpay a balance.
+- Active splits allow member repayments through the existing `settlement_payment` type without locking expenses or marking the split settled. Active splits allow any positive, safe integer-paise payment between distinct members, including advances before expenses or above current debt; extra payments become credit in the existing ledger. Keep final settlement's payment cap and completion behavior intact; cancellation considers payments recorded since that settlement started.
+- Keep payment validation and its write in one Dexie transaction; simultaneous final-settlement submissions must not overpay a balance. Active advance payments remain uncapped by debt, but must not overflow safe integer balances.
 - Enforce lifecycle rules in the data helpers, not only through disabled buttons. Do not unlock ordinary editing to repair a flagged record.
 - Use `reviewTransactionAllocation` for flagged historical allocations. It supports former members and preserves payment history. `addHistoricalMemberForReview` creates an inactive historical participant only while a review is pending.
 - Never clear review flags or invent missing shares to make an import pass. Preserve uncertainty and show a review state.
