@@ -14,12 +14,12 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 - **Flexible sharing:** divide expenses equally, among selected people, by exact amounts, or by percentage. Preview each person's share before saving.
 - **Optional amount calculator:** calculate beside an amount or each member's exact share, then apply the result. You can always type amounts directly; the record is saved separately.
   Use `%` for discounts or taxes: `1000 − 10%` gives `900`, `1000 + 18%` gives `1180`, and `1000 × 18%` gives `180`.
-- **Repayments during a trip:** record repayments or advances—even above current debt or before expenses—while keeping expense entry open. Unused advance credit adjusts future balances automatically. Payments adjust balances without counting as spending.
+- **Repayments during a trip:** record repayments or advances—even above current debt or before expenses—while keeping expense entry open. Unused advance credit adjusts future balances automatically. Payments adjust balances without counting as spending. Correct or delete mistaken trip repayments while active; final settlement payments stay protected.
 - **Final settlement:** see who owes whom, record partial or full payments, and archive finished splits.
 - **Useful analytics:** explore category, member, and monthly spending inside each split, with selectable charts and clear budget-overrun indicators.
 - **Savings goals:** save toward a goal alone or with named members, log deposits and spending, view contribution trends, and export branded full-history PDFs or a savings CSV. Savings goals stay separate from expense and settlement totals.
 - **Personal expenses:** keep individual purchases separate, with categories, notes, per-expense budgets, and compact filters.
-- **Readable reports:** export branded personal or split PDFs with clear report headings, member summaries, chronological records, notes, and saved shares. Internal record IDs are omitted. Filenames include the subject and generation timestamp.
+- **Readable reports:** export branded personal or split PDFs with clear report headings, member summaries, repayment/advance credit, balance calculations, chronological records, notes, and saved shares. Internal record IDs are omitted. Filenames include the subject and generation timestamp.
 - **Local backups:** export and restore JSON backups; export personal expenses and savings ledgers as CSV. PDF and CSV reports are separate from restorable JSON backups.
 - **Offline use:** use the app after its first successful load and caching. Install it as a PWA, choose light/dark/system appearance, and update through an in-app prompt.
 

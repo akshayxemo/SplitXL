@@ -98,6 +98,7 @@ const transactionSchema = z.object({
   refundOfTransactionId: z.string().optional(),
   settlementFromMemberId: z.string().optional(),
   settlementToMemberId: z.string().optional(),
+  paymentPhase: z.enum(["trip", "settlement"]).optional(),
   notes: z.string().optional(),
   transactionDateTime: z.string(),
   createdAt: z.string(),
