@@ -263,10 +263,10 @@ export function GroupDetailPage() {
               }}
             >
               <ActionPlus /> Add expense
-            </Button><Button variant="outline" className="border-emerald-500/40 bg-emerald-500/5 text-emerald-800 hover:bg-emerald-500/10 dark:text-emerald-200" disabled={data.transactions.some(t => t.needsSplitReview)} onClick={() => setShowPaymentForm(true)}><ArrowLeftRight />Record repayment</Button></div>
+            </Button><Button variant="outline" className="border-emerald-500/40 bg-emerald-500/5 text-emerald-800 hover:bg-emerald-500/10 dark:text-emerald-200" disabled={data.transactions.some(t => t.needsSplitReview)} onClick={() => setShowPaymentForm(true)}><ArrowLeftRight />Repayment / advance</Button></div>
           )}
 
-          {showPaymentForm && <PaymentDialog groupId={groupId} members={data.members} transactions={data.transactions} onClose={() => setShowPaymentForm(false)} />}
+          {showPaymentForm && <PaymentDialog allowAdvance groupId={groupId} members={data.members} transactions={data.transactions} onClose={() => setShowPaymentForm(false)} />}
           {showExpenseForm && (
             <FocusDialog open={showExpenseForm} onOpenChange={setShowExpenseForm} title={editingTxId ? "Edit expense" : "Add an expense"}>
                 <form onSubmit={handleAddExpense} className="grid gap-3 sm:grid-cols-2">
