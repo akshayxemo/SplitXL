@@ -50,7 +50,7 @@ export function ReportSummary({ items }: { items: { label: string; value: string
   return <View style={styles.summary} wrap={false}>{items.map(item => <View style={styles.stat} key={item.label}><ReportText style={styles.label}>{item.label}</ReportText><ReportText style={styles.value}>{item.value}</ReportText></View>)}</View>
 }
 export function ReportTable({ title, columns, rows, empty = "No records to show." }: { title: string; columns: { label: string; width: number; align?: "right" }[]; rows: string[][]; empty?: string }) {
-  const row = (values: string[], index: number) => <View key={index} style={[styles.tableRow, index % 2 ? { backgroundColor: "#faf9fd" } : {}]} wrap={false}>{columns.map((c,j) => <ReportText key={c.label} style={{ ...styles.cell, width: `${c.width}%`, textAlign: c.align ?? "left" }}>{values[j] ?? "-"}</ReportText>)}</View>
+  const row = (values: string[], index: number) => <View key={index} style={[styles.tableRow, index % 2 ? { backgroundColor: "#faf9fd" } : {}]} wrap={false}>{columns.map((c,j) => <View key={c.label} style={{ ...styles.cell, width: `${c.width}%` }}>{(values[j] ?? "-").split("\n").map((line,k) => <ReportText key={k} style={{ textAlign: c.align ?? "left" }}>{line || " "}</ReportText>)}</View>)}</View>
   return <View style={styles.table}>
     <View wrap={false}>
       <ReportText style={styles.section}>{title}</ReportText>
@@ -65,13 +65,15 @@ export function ReportTable({ title, columns, rows, empty = "No records to show.
 
 export function ReportRecords({ records }: { records: ReportRecord[] }) {
   return <View>
-    <ReportText style={styles.section} minPresenceAhead={110}>Chronological records</ReportText>
-    {records.length === 0 && <ReportText style={styles.empty}>No records in this period.</ReportText>}
+    {records.length === 0 && <View wrap={false}><ReportText style={styles.section}>Chronological records</ReportText><ReportText style={styles.empty}>No records in this period.</ReportText></View>}
     {records.map((record,index) => {
       const type = record.details.find(detail => detail.label === "Type")?.value
       const details = record.details.filter(detail => detail.label !== "Type")
-      const isReturn = type === "Repayment" || type === "Expense refund" || type === "Savings added"
-      return <View key={index} wrap={record.title.length + details.reduce((length,d) => length + d.label.length + d.value.length,0) > 1500} style={{ borderWidth: 0.5, borderColor: "#e5e2f0", borderLeftWidth: 3, borderLeftColor: isReturn ? "#168364" : "#5034d5", borderRadius: 6, padding: 12, marginBottom: 12 }}>
+      const isReturn = type === "Repayment" || type === "Repayment / advance" || type === "Settlement payment" || type === "Expense refund" || type === "Savings added"
+      const longRecord = record.title.length + details.reduce((length,d) => length + d.label.length + d.value.length,0) > 1500
+      return <View key={index} wrap={longRecord}>
+        {index === 0 && <ReportText style={styles.section} minPresenceAhead={110}>Chronological records</ReportText>}
+        <View wrap={longRecord} style={{ borderWidth: 0.5, borderColor: "#e5e2f0", borderLeftWidth: 3, borderLeftColor: isReturn ? "#168364" : "#5034d5", borderRadius: 6, padding: 12, marginBottom: 12 }}>
         <View wrap={false}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
             <ReportText style={{ fontWeight: 700, fontSize: 11, flex: 1 }}>{record.title}</ReportText>
@@ -84,6 +86,7 @@ export function ReportRecords({ records }: { records: ReportRecord[] }) {
           {details.slice(0,1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
         </View>
         {details.slice(1).map(detail => <RecordDetail key={detail.label} {...detail} />)}
+        </View>
       </View>
     })}
   </View>

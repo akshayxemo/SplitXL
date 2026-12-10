@@ -165,9 +165,16 @@ export function ReportsPage() {
               <CardTitle>{reportData.title}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p>Total: {reportData.total} · Budget: {reportData.budget}</p>
+              <p>Total spending: {reportData.total} · Budget: {reportData.budget}</p>
+              <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm">
+                <h3 className="mb-2 font-semibold">Repayments, advances and remaining credit</h3>
+                <p>Repayments / advances: {reportData.tripPaymentTotal} · Final settlement payments: {reportData.finalPaymentTotal} · Remaining net credit: {reportData.remainingCredit.total}</p>
+                <p className="mt-2 text-muted-foreground">Payments are transfers, not expenses or budget use. Net credit is what a member is owed after all expenses, refunds and payments, including unused advances and expenses paid for others.</p>
+                {reportData.needsReview ? <p className="mt-2 text-destructive">Review flagged shares to confirm remaining credit.</p> : reportData.remainingCredit.members.length ? <ul className="mt-2 space-y-1">{reportData.remainingCredit.members.map((m,i) => <li key={i}>{m.name}: {m.amount} credit owed back</li>)}</ul> : <p className="mt-2 text-muted-foreground">No remaining credit. All member balances are even.</p>}
+              </section>
               {reportData.metadata.map(item => <p key={item.label} className="text-sm"><span className="text-muted-foreground">{item.label}:</span> {item.value}</p>)}
-              <div><h3 className="mb-2 font-medium">Members</h3>{reportData.members.map((m,i) => <div key={i} className="border-b py-2 text-sm"><p className="font-semibold">{m.name}</p><p>Paid: {m.paid} · Own share: {m.share} · {m.balance}</p><p className="text-muted-foreground">Repayments sent: {m.sent} · Received: {m.received} · Expense refunds: {m.refunds}</p></div>)}</div>
+              <div><h3 className="mb-2 font-medium">Members</h3>{reportData.members.map((m,i) => <div key={i} className="border-b py-2 text-sm"><p className="font-semibold">{m.name}</p><p>Paid: {m.paid} · Own share: {m.share} · {m.balance}</p><p className="text-muted-foreground">Payments sent: {m.sent} · Received: {m.received} · Expense refunds: {m.refunds}</p></div>)}</div>
+              <section><h3 className="mb-2 font-medium">How member balances are calculated</h3><div className="grid gap-3 sm:grid-cols-2">{reportData.members.map((m,i) => <div key={i} className="rounded-xl border p-3 text-sm"><p className="font-semibold">{m.name}</p><p className="my-2 whitespace-pre-line text-muted-foreground">{m.calculation}</p><p className="font-medium">Result: {m.balance}</p></div>)}</div><p className="mt-2 text-sm text-muted-foreground">Own net share includes expense refunds. Payments affect only their sender and recipient.</p></section>
               <p>{reportData.expenseCount} expenses · {reportData.refundCount} refunds</p>
               <div>
                 <h3 className="font-medium mb-2">Category Analysis</h3>
@@ -176,7 +183,8 @@ export function ReportsPage() {
                 ))}
               </div>
               <div>
-                <h3 className="font-medium mb-2">Outstanding Settlements</h3>
+                <h3 className="font-medium mb-2">Suggested net settlements</h3>
+                <p className="mb-2 text-sm text-muted-foreground">Suggestions combine net balances and may route payment through another member. Actual payments affect only the sender and recipient, without changing expense shares.</p>
                 {reportData.needsReview ? <p className="text-sm text-destructive">Review flagged shares to confirm balances.</p> : reportData.settlements.length === 0 ? (
                   <p className="text-sm text-muted-foreground">All settled</p>
                 ) : (
@@ -185,10 +193,11 @@ export function ReportsPage() {
                   ))
                 )}
               </div>
+              {reportData.paymentChecks.map((check,i) => <p key={i} className="text-sm">{check.name}: {check.calculation}</p>)}
               <div>
-                <h3 className="font-medium mb-2">Settlement History</h3>
+                <h3 className="font-medium mb-2">Member payment history</h3>
                 {reportData.settlementHistory.map((s, i) => (
-                  <p key={i} className="text-sm">{s.date}: {s.from} → {s.to}: {s.amount}</p>
+                  <p key={i} className="text-sm">{s.date}: {s.from} → {s.to}: {s.amount} · {s.kind}</p>
                 ))}
               </div>
               <RecordPreview records={reportData.records} />

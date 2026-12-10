@@ -55,3 +55,29 @@ it("allows very long notes to continue across pages without discarding the next 
   expect(buffer.length).toBeGreaterThan(5000)
   writeFileSync(join(target,"long-notes.pdf"),buffer)
 },20000)
+
+it("renders advance credit, returned credit and unresolved history without changing the ledger", async () => {
+  const now = "2026-12-05T10:00:00Z"
+  const members = ["Alex","Sam"].map((displayName,i) => ({ id: `m${i}`, displayName, groupId: "g", isActive: i === 0, createdAt: now, updatedAt: now }))
+  const group = { id: "g", name: "Weekend advance example", status: "active" as const, budgetPaise: 500000, createdByAccountId: "a", createdAt: now, updatedAt: now }
+  const entries: Transaction[] = [
+    { id: "initial", groupId: "g", type: "expense", title: "Shared breakfast", amountPaise: 40000, paidByMemberId: "m0", allocatedShares: { m0: 20000, m1: 20000 }, transactionDateTime: now, createdAt: now, updatedAt: now },
+    { id: "advance", groupId: "g", type: "settlement_payment", title: "Member repayment", amountPaise: 200000, paidByMemberId: "m1", settlementFromMemberId: "m1", settlementToMemberId: "m0", notes: "Advance for the weekend", transactionDateTime: "2026-12-05T11:00:00Z", createdAt: now, updatedAt: now },
+    { id: "later", groupId: "g", type: "expense", title: "Shared travel", amountPaise: 240000, paidByMemberId: "m0", allocatedShares: { m0: 120000, m1: 120000 }, transactionDateTime: "2026-12-05T12:00:00Z", createdAt: now, updatedAt: now },
+  ]
+  const before = JSON.stringify(entries)
+  const returned: Transaction = { ...entries[1], id: "return", amountPaise: 60000, paidByMemberId: "m0", settlementFromMemberId: "m0", settlementToMemberId: "m1", notes: "Unused credit returned", transactionDateTime: "2026-12-05T13:00:00Z" }
+  for (const [name,transactions] of [["advance-credit",entries],["advance-returned",[...entries,returned]],["advance-review",[{ ...entries[0], needsSplitReview: true },...entries.slice(1)]]] as const) {
+    const data = buildGroupReport(group,members,[...transactions],{})
+    const buffer = await renderToBuffer(<GroupReportDocument data={data} generatedAt={generatedAt} />)
+    expect(buffer.subarray(0,4).toString()).toBe("%PDF")
+    writeFileSync(join(target,`${name}.pdf`),buffer)
+  }
+  const giftMembers = ["Alex","Sam","Riley","Taylor"].map((displayName,i) => ({ ...members[0], id: `m${i}`, displayName }))
+  const gift: Transaction = { ...entries[0], title: "Gift", amountPaise: 40400, allocatedShares: { m0: 13466, m1: 13467, m2: 13467 }, splitData: { method: "equal_selected", memberIds: ["m0","m1","m2"] } }
+  const giftPayment: Transaction = { ...entries[1], amountPaise: 20000 }
+  const giftData = buildGroupReport({ ...group, name: "Gift calculation example", budgetPaise: 50000 },giftMembers,[gift,giftPayment],{})
+  expect(giftData.paymentChecks[0].calculation).toBe("₹69.34 + ₹65.33 = ₹134.67 total to pay")
+  writeFileSync(join(target,"gift-calculation.pdf"),await renderToBuffer(<GroupReportDocument data={giftData} generatedAt={generatedAt} />))
+  expect(JSON.stringify(entries)).toBe(before)
+},20000)
