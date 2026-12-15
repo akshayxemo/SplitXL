@@ -1,3 +1,4 @@
+import { firebaseAuthFailure } from "../server/auth-errors.js"
 import type { VercelRequest, VercelResponse } from "@vercel/node"
 import { z } from "zod"
 import { adminAuth, firestoreStore } from "../server/firebase.js"
@@ -11,6 +12,7 @@ const safeId = z.string().regex(/^[A-Za-z0-9_:.-]{1,180}$/)
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader("Cache-Control", "no-store")
   if (req.method !== "POST") return res.status(405).json({ code: "method", message: "Use POST." })
+  let stage="configuration"
   try {
     if (
       !process.env.FIREBASE_PROJECT_ID ||
@@ -22,6 +24,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       )
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1]
     if (!token) throw new CloudError("auth", "Sign in to use cloud features.")
+    stage="verify-token"
     const decoded = await adminAuth().verifyIdToken(token, true)
     if (!decoded.email_verified || !decoded.email)
       throw new CloudError("verification", "Verify your email before enabling cloud features.")
@@ -29,6 +32,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body = (typeof req.body === "string" ? JSON.parse(req.body) : req.body) ?? {},
       action = String(req.query.action ?? "")
     const id = (key: string) => safeId.parse(body[key])
+    stage=action
     let result: unknown
     switch (action) {
       case "profile.ensure":
@@ -133,7 +137,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (error instanceof CloudError)
       return res
         .status(
-          error.code === "auth"
+          error.code === "configuration"
+            ? 503
+            : error.code === "auth"
             ? 401
             : error.code === "forbidden"
               ? 403
@@ -151,11 +157,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .status(400)
         .json({ code: "invalid", message: error.issues[0]?.message ?? "Invalid request." })
     const code = String((error as { code?: string | number })?.code ?? "")
-    if (code?.startsWith("auth/"))
-      return res.status(401).json({
-        code: "auth",
-        message: "Your cloud session needs a fresh sign-in. Your local records are unchanged."
-      })
+    const authFailure=firebaseAuthFailure(error)
+    if(authFailure){console.error("Firebase cloud request failed",{stage,code});return res.status(authFailure.status).json({code:authFailure.code,message:authFailure.message})}
     if (code === "resource-exhausted" || code === "8")
       return res.status(429).json({
         code: "provider-quota",

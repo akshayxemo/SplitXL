@@ -1,15 +1,18 @@
+import { parseServiceAccount } from "./credentials.js"
+import { CloudError } from "../src/lib/cloud/protocol.js"
 import { getApps, initializeApp, cert } from "firebase-admin/app"
 import { getAuth } from "firebase-admin/auth"
 import { getFirestore, type Transaction } from "firebase-admin/firestore"
 import type { CloudStore, StoreTransaction, Filter } from "./store.js"
 
 function app() {
+  if(!getApps().length&&!process.env.FIREBASE_SERVICE_ACCOUNT_JSON&&!process.env.FIREBASE_AUTH_EMULATOR_HOST&&!process.env.FIRESTORE_EMULATOR_HOST)throw new CloudError("configuration","FIREBASE_SERVICE_ACCOUNT_JSON is missing from this Vercel environment. Add the server credential and redeploy.")
   return (
     getApps()[0] ??
     initializeApp(
       process.env.FIREBASE_SERVICE_ACCOUNT_JSON
         ? {
-            credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)),
+            credential: cert(parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT_JSON,process.env.FIREBASE_PROJECT_ID)),
             projectId: process.env.FIREBASE_PROJECT_ID
           }
         : { projectId: process.env.FIREBASE_PROJECT_ID ?? "demo-splitxl" }
