@@ -1,5 +1,5 @@
-import type { Transaction, GroupMember, SplitData } from "@/lib/db"
-import { sumPaise } from "@/lib/money"
+import type { Transaction, GroupMember, SplitData } from "./domain-types.js"
+import { sumPaise } from "./money.js"
 
 export function computeShares(
   transaction: Transaction,

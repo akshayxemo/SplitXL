@@ -1,0 +1,58 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "records",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "revision",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "id",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "records",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "table",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "data.refundOfTransactionId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "records",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "table",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "data.type",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "records",
+      "fieldPath": "data.notes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "records",
+      "fieldPath": "data.allocatedShares",
+      "indexes": []
+    }
+  ]
+}

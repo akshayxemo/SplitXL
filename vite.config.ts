@@ -50,6 +50,7 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  server: {proxy:{"/api":{target:process.env.SPLITXL_CLOUD_DEV_API??"http://127.0.0.1:8788",changeOrigin:true}}},
   build: {
     rollupOptions: {
       output: {

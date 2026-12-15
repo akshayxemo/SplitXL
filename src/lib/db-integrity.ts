@@ -1,3 +1,5 @@
+import { LOCAL_CLOUD_TABLES } from "./cloud/protocol"
+import { suppressTransactionSync } from "./cloud/middleware"
 import { validateVaultLedger } from "@/features/vaults/vault-ledger"
 import {
   db,
@@ -242,6 +244,7 @@ export async function cleanupOrphans(scope: "group" | "account" | "full"): Promi
 }
 
 export type DatabaseSnapshot = {
+  cloud?: Record<string,unknown[]>
   vaults: Vault[]
   vaultMembers: VaultMember[]
   vaultEntries: VaultEntry[]
@@ -291,25 +294,18 @@ export async function createDatabaseSnapshot(): Promise<DatabaseSnapshot> {
     settings,
     appMeta,
     vaults, vaultMembers, vaultEntries,
+    cloud:Object.fromEntries(await Promise.all(LOCAL_CLOUD_TABLES.map(async name=>[name,await db.table(name).toArray()]))),
   }
 }
 
 export async function restoreDatabaseSnapshot(snapshot: DatabaseSnapshot): Promise<void> {
   await db.transaction(
     "rw",
-    [
-      db.accounts,
-      db.friends,
-      db.categories,
-      db.personalExpenses,
-      db.groups,
-      db.groupMembers,
-      db.transactions,
-      db.settings,
-      db.appMeta,
-      db.vaults, db.vaultMembers, db.vaultEntries,
-    ],
+    db.tables,
     async () => {
+      suppressTransactionSync()
+      await Promise.all(LOCAL_CLOUD_TABLES.map(name=>db.table(name).clear()))
+      for(const name of LOCAL_CLOUD_TABLES)if(snapshot.cloud?.[name]?.length)await db.table(name).bulkPut(snapshot.cloud[name])
       await Promise.all([
         db.accounts.clear(),
         db.friends.clear(),

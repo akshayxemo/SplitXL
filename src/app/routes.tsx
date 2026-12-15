@@ -1,3 +1,4 @@
+import { ConnectPage } from "@/features/cloud/ConnectPage"
 import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes } from "react-router-dom"
 import { AppLayout } from "@/app/AppLayout"
@@ -65,6 +66,7 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
+        <Route path="/connect/:publicId" element={<ConnectPage />} />
         <Route
           path="/"
           element={

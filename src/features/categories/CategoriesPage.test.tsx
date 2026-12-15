@@ -50,5 +50,5 @@ it("edits in a separate dialog and saves only on submission", async () => {
     await new Promise(resolve => setTimeout(resolve, 50))
   })
   expect((await db.categories.get("c"))?.name).toBe("Renamed")
-  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  await vi.waitFor(async()=>{await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0))});expect(document.querySelector('[role="dialog"]')).toBeNull()})
 })

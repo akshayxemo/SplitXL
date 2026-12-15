@@ -8,7 +8,7 @@ This guide applies to the repository. It is intended for AI agents and human con
 - Use **Savings goals** in user-facing copy and **Savings** in navigation; retain internal Vault types/stores and `/vaults` routes for compatibility. Savings goals are separate account-owned savings ledgers, not groups or settlement transactions. Validate the full chronological candidate ledger in the same Dexie transaction as every entry write/delete; never allow a negative prefix balance. Keep the creator active and preserve former-member history. Include vault stores in backups, merge remapping, integrity checks, rollback, and account deletion.
 - Keep shared splitting central. Personal expenses, friends, categories, reports, and backups remain available.
 - Preserve offline operation, existing local records, JSON backup/import, CSV export, and PDF reports.
-- The app records settlement payments; it does not transfer money or synchronize accounts across devices.
+- The app records settlement payments; it does not transfer money. Verified cloud accounts optionally synchronize selected records across devices.
 
 ## Getting started
 
@@ -79,3 +79,14 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - Inspect `git status` before working. Preserve unrelated changes. Do not reset, clean, overwrite user data, or change dependencies without a task reason.
 - Keep commits focused. Do not push, publish, or deploy unless requested. Report changes, actual checks, and remaining limitations without claiming unperformed tests.
 - Update this guide or the architecture document when changing the corresponding contracts. Do not store credentials, personal backups, or machine-specific paths in documentation.
+
+## Cloud accounts and collaboration
+
+- Read [cloud setup](docs/cloud-setup.md) before changing authentication, synchronization or server permissions. `src/lib/cloud/` owns the protocol, durable Dexie outbox, identity mapping and migration. `server/` validates operations; `api/cloud.ts` verifies Firebase ID tokens before dispatch. Client device/local account IDs are never credentials.
+- Guest writes must cause zero cloud-ledger activity. Cloud data is opt-in, account-scoped and private until a separate split invitation is accepted. Savings goals remain private. Never discover by phone, automatically merge members, or treat matching email as consent.
+- Keep shipped Dexie migrations unchanged. Schema 8 adds cloud metadata; backup 5 contains domain data, never tokens, bindings, invitations, privileged operations or server access. Imported shared records become private offline copies. Internal rollback snapshots include cloud metadata and must suppress outgoing operations.
+- All synchronized writes and queued operations must commit together. Use transaction-local suppression for incoming records. Preserve stable financial/member IDs; map browser-local owner references through `wire.ts`. Do not advance the download cursor on an upload acknowledgement or automatically rebase queued financial edits.
+- Author/editor identity is separate from payer. Participants edit only their own ordinary entries while collaboration is enabled. Revalidate permission, revision, lifecycle, integer shares, full savings chronology and owner quota atomically on the server. Final settlement payment protections remain enforced.
+- Never put Admin credentials or contact-index secrets in VITE variables, logs, fixtures or backups. Deny direct client ledger writes in Firestore rules. Verify rules and transactions with `npm run test:cloud`, including multi-client conflicts and removal.
+- Keep queued work isolated by local account and Firebase UID. Check the active actor again after asynchronous network work before applying data. If one browser already caches a shared space for a different local account, preserve that workspace and queue rather than adopting it implicitly.
+- The app allowance is logical data, not total provider storage or a promise of unlimited free use. Surface provider exhaustion separately. Archiving frees no cloud space. Cloud deletion must disclose participant impact and keep/export local recovery data.

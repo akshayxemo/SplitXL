@@ -1,3 +1,5 @@
+import { db } from "@/lib/db"
+import { useAuthStore } from "@/stores/auth.store"
 import { Pencil, Trash2 } from "lucide-react"
 import { isTripRepayment } from "@/lib/member-payments"
 import { Handshake as ActionHandshake, Undo2 as ActionUndo2, Wallet as ActionWallet } from "lucide-react"
@@ -28,6 +30,9 @@ interface SettlementsPanelProps {
 }
 
 export function SettlementsPanel({ groupId, members, transactions }: SettlementsPanelProps) {
+  const user=useAuthStore(s=>s.user)
+  const space=useLiveQuery(()=>db.syncSpaces.where("entityId").equals(groupId).filter(s=>s.accountId===user?.accountId).first(),[groupId,user?.accountId])
+  const participant=space?.enabled&&space.role==="participant"
   const [payment, setPayment] = useState<{ fromMemberId: string; toMemberId: string; amountPaise: number } | null>(null)
   const [showAdvance, setShowAdvance] = useState(false)
   const [editingRepayment, setEditingRepayment] = useState<Transaction | null>(null)
@@ -52,10 +57,10 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        {group.status === "active" && (
+        {group.status === "active" && !participant && (
           <Button disabled={transactions.some(t => t.needsSplitReview)} onClick={() => setConfirmStart(true)}><ActionHandshake /> Start settlement</Button>
         )}
-        {group.status === "settlement_in_progress" && (
+        {group.status === "settlement_in_progress" && !participant && (
           <Button variant="outline" onClick={() => setConfirmCancel(true)}>
             <ActionUndo2 /> Cancel Settlement
           </Button>
@@ -65,7 +70,7 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
         )}
       </div>
 
-      {group.status === "active" && <Button variant="outline" className="border-emerald-500/40 bg-emerald-500/5 text-emerald-800 hover:bg-emerald-500/10 dark:text-emerald-200" disabled={transactions.some(t => t.needsSplitReview)} onClick={() => setShowAdvance(true)}><ActionWallet />Repayment / advance</Button>}
+      {group.status === "active" && (!participant||space?.collaborative) && <Button variant="outline" className="border-emerald-500/40 bg-emerald-500/5 text-emerald-800 hover:bg-emerald-500/10 dark:text-emerald-200" disabled={transactions.some(t => t.needsSplitReview)} onClick={() => setShowAdvance(true)}><ActionWallet />Repayment / advance</Button>}
       {group.status === "active" && <p className="text-sm text-muted-foreground">Record a repayment or advance at any time and keep adding expenses. Start settlement only when the split is finished.</p>}
       <Card>
         <CardHeader>
@@ -94,7 +99,7 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
                 </p>
                 <div className="flex items-center gap-2">
                   <Badge>{formatINR(debt.amountPaise)}</Badge>
-                  {(group.status === "active" || group.status === "settlement_in_progress") && (
+                  {((group.status === "active"&&(!participant||space?.collaborative)) || (group.status === "settlement_in_progress"&&!participant)) && (
                     <Button
                       size="sm"
                       onClick={() => setPayment(debt)}
@@ -126,7 +131,7 @@ export function SettlementsPanel({ groupId, members, transactions }: Settlements
                 <span className="text-muted-foreground">
                   {formatINR(record.amountPaise)} · {formatDateTime(record.transactionDateTime)}
                 </span>
-                {group.status === "active" && isTripRepayment(record) && <div className="flex w-full gap-2 pt-1">
+                {group.status === "active" && (!participant||space?.collaborative&&record.createdByUid===user?.remoteUid) && isTripRepayment(record) && <div className="flex w-full gap-2 pt-1">
                   <Button variant="outline" size="sm" disabled={transactions.some(t => t.needsSplitReview)} onClick={() => setEditingRepayment(record)}><Pencil />Edit</Button>
                   <Button variant="destructive" size="sm" onClick={() => setDeleteRepayment(record)}><Trash2 />Delete</Button>
                 </div>}

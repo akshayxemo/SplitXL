@@ -29,6 +29,8 @@ export async function setVaultArchived(id:string,accountId:string,isArchived:boo
   await db.transaction("rw", tables, async () => { await owned(id,accountId,false); await db.vaults.update(id,{isArchived,updatedAt:new Date().toISOString()}) })
 }
 export async function deleteVault(id:string,accountId:string) {
+  const synced=await db.syncSpaces.where("entityId").equals(id).filter(space=>space.enabled&&space.accountId===accountId).first()
+  if(synced)await (await import("@/lib/cloud/sync")).removeCloudSpace(synced)
   await db.transaction("rw",tables,async()=>{
     await owned(id,accountId,false)
     await db.vaultEntries.where("vaultId").equals(id).delete()

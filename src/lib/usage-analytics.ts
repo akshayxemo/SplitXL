@@ -1,6 +1,7 @@
 /** Only route labels leave the app; strip local record IDs and query/hash values. */
 export function usagePath(pathname:string) {
   if (/^\/groups\/[^/]+\/?$/.test(pathname)) return "/groups/:id"
+  if (/^\/connect\/[^/]+\/?$/.test(pathname)) return "/connect/:id"
   if (/^\/vaults\/[^/]+\/?$/.test(pathname)) return "/vaults/:id"
   return ["/","/login","/dashboard","/groups","/vaults","/expenses","/settings","/friends","/categories","/reports","/insights"].includes(pathname)?pathname:"/other"
 }

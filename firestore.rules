@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Read-only heads notify authorized clients; all ledger access goes through the verified API.
+    match /spaces/{spaceId} {
+      allow read: if request.auth != null && request.auth.token.email_verified == true
+        && request.auth.uid in resource.data.readers;
+      allow write: if false;
+    }
+    match /notifications/{uid} { allow read: if request.auth != null && request.auth.token.email_verified == true && request.auth.uid == uid; allow write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

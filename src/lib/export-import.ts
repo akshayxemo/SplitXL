@@ -1,3 +1,4 @@
+import { suppressTransactionSync } from "./cloud/middleware"
 import { vaultSchema, vaultMemberSchema, vaultEntrySchema } from "@/features/vaults/vaults.schema"
 import { z } from "zod"
 import { freezeLegacyTransaction } from "@/lib/settlement"
@@ -69,6 +70,7 @@ const groupMemberSchema = z.object({
   phone: z.string().optional(),
   linkedFriendId: z.string().optional(),
   linkedAccountId: z.string().optional(),
+  linkedRemoteUid: z.string().optional(),
   userId: z.string().optional(),
   isActive: z.boolean(),
   createdAt: z.string().optional(),
@@ -99,6 +101,8 @@ const transactionSchema = z.object({
   settlementFromMemberId: z.string().optional(),
   settlementToMemberId: z.string().optional(),
   paymentPhase: z.enum(["trip", "settlement"]).optional(),
+  createdByUid: z.string().optional(),
+  updatedByUid: z.string().optional(),
   notes: z.string().optional(),
   transactionDateTime: z.string(),
   createdAt: z.string(),
@@ -107,6 +111,8 @@ const transactionSchema = z.object({
 
 const friendSchema = z.object({
   id: z.string(),
+  linkedRemoteUid: z.string().optional(),
+  publicId: z.string().optional(),
   ownerAccountId: z.string(),
   displayName: z.string(),
   email: z.string().optional(),
@@ -461,11 +467,13 @@ export async function importAllData(
   payload: ExportPayload,
   options: { mode: "replace" | "merge"; newUser?: AuthUser }
 ): Promise<void> {
+  if (await db.syncSpaces.filter(space=>space.enabled).count()) throw new Error("Import into a separate offline workspace first. A backup cannot overwrite live cloud or collaborative data.")
   if (payload.schemaVersion > SCHEMA_VERSION || payload.exportVersion > EXPORT_VERSION) {
     throw new Error("Backup was created with a newer app version.")
   }
 
   const normalized = migrateExportToCurrent(payload)
+  normalized.data.friends=normalized.data.friends?.map(friend=>({...friend,linkedRemoteUid:undefined,publicId:undefined}))
   const snapshot = await createDatabaseSnapshot()
 
   try {
@@ -628,4 +636,59 @@ export function exportExpensesCsv(
   anchor.download = `expenses-${new Date().toISOString().slice(0, 10)}.csv`
   anchor.click()
   URL.revokeObjectURL(url)
+}
+
+/** Export the chosen workspace without unrelated local accounts or sync credentials. */
+export async function exportAccountData(accountId:string):Promise<ExportPayload> {
+  const account=await db.accounts.get(accountId)
+  const payload=await exportAllData(account)
+  const d=payload.data,groups=d.groups.filter(g=>g.createdByAccountId===accountId),groupIds=new Set(groups.map(g=>g.id)),vaults=(d.vaults??[]).filter(v=>v.ownerAccountId===accountId),vaultIds=new Set(vaults.map(v=>v.id))
+  const members=d.groupMembers.filter(m=>groupIds.has(m.groupId))
+  const accountIds=new Set([accountId,...members.flatMap(m=>m.linkedAccountId?[m.linkedAccountId]:[])])
+  return {...payload,account,data:{accounts:(d.accounts??[]).filter(a=>accountIds.has(a.id)).map(a=>a.id===accountId?a:{id:a.id,displayName:a.displayName,createdAt:a.createdAt,updatedAt:a.updatedAt}),friends:(d.friends??[]).filter(f=>f.ownerAccountId===accountId),categories:d.categories.filter(c=>c.scope==="global"||c.ownerAccountId===accountId||c.groupId&&groupIds.has(c.groupId)),personalExpenses:d.personalExpenses.filter(e=>e.ownerAccountId===accountId),groups,groupMembers:members,transactions:(d.transactions??[]).filter(t=>groupIds.has(t.groupId)),settings:(d.settings??[]).filter(s=>s.id===accountId),vaults,vaultMembers:(d.vaultMembers??[]).filter(m=>vaultIds.has(m.vaultId)),vaultEntries:(d.vaultEntries??[]).filter(e=>vaultIds.has(e.vaultId))}}
+}
+
+/** Copies a backup into a separate guest workspace; it never overwrites a live cloud ledger. */
+export async function importPrivateWorkspace(payload:ExportPayload):Promise<AuthUser> {
+  const source=migrateExportToCurrent(payload),accountId=crypto.randomUUID(),now=new Date().toISOString()
+  const sourceOwner=source.account?.id??source.data.accounts?.[0]?.id
+  const remap=new Map<string,string>()
+  const key=(kind:string,id:string)=>`${kind}:${id}`
+  const mapped=(kind:string,id:string)=>{const k=key(kind,id);if(!remap.has(k))remap.set(k,crypto.randomUUID());return remap.get(k)!}
+  const ownerName=source.account?.displayName??"Imported workspace"
+  const snapshot=await createDatabaseSnapshot()
+  try {
+    await db.transaction("rw",db.tables,async()=>{
+      suppressTransactionSync("import")
+      await db.accounts.add({id:accountId,displayName:ownerName,createdAt:now,updatedAt:now})
+      for(const category of source.data.categories) {
+        const normalized=normalizeCategory(category)
+        const global=normalized.scope==="global"?await db.categories.filter(c=>c.scope==="global"&&c.name===normalized.name&&c.emoji===normalized.emoji).first():undefined
+        if(global){remap.set(key("category",category.id),global.id);continue}
+        await db.categories.add({...normalized,id:mapped("category",category.id),ownerAccountId:normalized.scope==="personal"?accountId:undefined,groupId:normalized.groupId?mapped("group",normalized.groupId):undefined})
+      }
+      for(const friend of source.data.friends??[])await db.friends.add({...friend,id:mapped("friend",friend.id),ownerAccountId:accountId,linkedRemoteUid:undefined,publicId:undefined})
+      for(const expense of source.data.personalExpenses)await db.personalExpenses.add({...normalizePersonalExpense(expense),id:mapped("personal",expense.id),ownerAccountId:accountId,categoryId:mapped("category",expense.categoryId)})
+      for(const group of source.data.groups)await db.groups.add({...normalizeGroup(group),id:mapped("group",group.id),createdByAccountId:accountId})
+      for(const raw of source.data.groupMembers){const member=normalizeMember(raw);await db.groupMembers.add({...member,id:mapped("member",member.id),groupId:mapped("group",member.groupId),linkedFriendId:member.linkedFriendId?mapped("friend",member.linkedFriendId):undefined,linkedAccountId:member.linkedAccountId===sourceOwner?accountId:undefined})}
+      const memberMap=(shares:Record<string,number>)=>Object.fromEntries(Object.entries(shares).map(([id,amount])=>[mapped("member",id),amount]))
+      const allMembers=source.data.groupMembers.map(normalizeMember)
+      for(const row of source.data.transactions??legacyToTransactions(source.data.groupExpenses??[],source.data.settlements??[])) {
+        const tx=freezeLegacyTransaction(row,allMembers.filter(m=>m.groupId===row.groupId))
+        let splitData=tx.splitData
+        if(splitData?.method==="equal_selected")splitData={...splitData,memberIds:splitData.memberIds.map(id=>mapped("member",id))}
+        if(splitData?.method==="manual"||splitData?.method==="percentage")splitData={...splitData,shares:memberMap(splitData.shares)}
+        await db.transactions.add({...tx,id:mapped("transaction",tx.id),groupId:mapped("group",tx.groupId),paidByMemberId:mapped("member",tx.paidByMemberId),categoryId:tx.categoryId?mapped("category",tx.categoryId):undefined,allocatedShares:tx.allocatedShares?memberMap(tx.allocatedShares):undefined,splitData,settlementFromMemberId:tx.settlementFromMemberId?mapped("member",tx.settlementFromMemberId):undefined,settlementToMemberId:tx.settlementToMemberId?mapped("member",tx.settlementToMemberId):undefined,refundOfTransactionId:tx.refundOfTransactionId?mapped("transaction",tx.refundOfTransactionId):undefined,createdByUid:undefined,updatedByUid:undefined})
+      }
+      for(const goal of source.data.vaults??[])await db.vaults.add({...goal,id:mapped("vault",goal.id),ownerAccountId:accountId})
+      for(const member of source.data.vaultMembers??[])await db.vaultMembers.add({...member,id:mapped("vaultMember",member.id),vaultId:mapped("vault",member.vaultId)})
+      // Keep a common prefix to preserve deterministic ordering for tied savings entries.
+      const prefix=crypto.randomUUID()+"-"
+      for(const entry of source.data.vaultEntries??[])await db.vaultEntries.add({...entry,id:prefix+entry.id,vaultId:mapped("vault",entry.vaultId),memberId:mapped("vaultMember",entry.memberId)})
+      await db.settings.put({id:accountId,updatedAt:now})
+    })
+    const integrity=await validateDatabaseIntegrity()
+    if(!integrity.valid)throw new Error("Imported records have unresolved references. The previous database has been restored.")
+    return {accountId,displayName:ownerName,deviceId:crypto.randomUUID(),mode:"guest"}
+  } catch(error){await restoreDatabaseSnapshot(snapshot);throw error}
 }

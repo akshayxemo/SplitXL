@@ -1,12 +1,30 @@
 # SplitXL architecture
 
-This document describes the implementation on the UI/reliability branch as of 2026-12-08. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
+This document describes the implementation with optional hybrid accounts as of 2026-12-15. [AGENTS.md](../AGENTS.md) contains contributor instructions. [README](../README.md) provides the project introduction and commands.
+
+## Cloud runtime and storage
+
+See [cloud setup](cloud-setup.md) for configuration, user flows and release checks. Schema **8** adds account bindings, sync spaces, per-record revisions, durable outbox operations, migration checkpoints/recovery snapshots and social caches. Backup **5** serializes domain records and actor annotations, never authentication secrets or replayable operations. Imported shared history is a new private workspace.
+
+Shared domain contracts live in `src/lib/domain-types.ts`; `db.ts` re-exports these types for compatibility. Server helpers import the contracts directly to keep the Vercel function compiler independent of the browser database and aliases. `api/tsconfig.json` applies strict NodeNext/ES2023 settings to the function entrypoint.
+
+The existing feature helpers still write Dexie. DBCore middleware adds sync metadata stores to the same IndexedDB transaction and queues changes only for the active cloud account's enabled spaces. Transaction-local suppression prevents imports, rollback and incoming server records from producing an echo. One operation groups one local transaction within one space; migrations upload bounded batches with stable operation IDs/checkpoints.
+
+Cloud spaces are private personal data, one split, or one savings goal. Record IDs and saved participant allocations stay stable. Browser-specific account ownership references map to a canonical space owner ID on upload and back to the selected local account on download. Firebase UIDs alone authorize requests. A split cached by another local account on the same origin is not implicitly adopted; use a separate browser profile for simultaneous collaboration by different people. Existing records and pending queues are preserved.
+
+`CloudRuntime` subscribes to small readable space heads and an inbox notification document. It pulls incremental record revisions, paginates tied revisions, and retries pending work with backoff. Dexie remains the persistent ledger cache. Firestore SDK caching is memory-only. Upload acknowledgements do not advance the pull cursor or silently rebase drafts. Conflicts preserve both versions for explicit resolution; rejected permission/lifecycle drafts remain on the device. Reset snapshots preserve dirty rows. A first download colliding with a divergent device row also requires review.
+
+`api/cloud.ts` verifies Firebase ID tokens (including revocation and verified email). `server/sync-service.ts` accepts idempotent operations inside Firestore transactions, validating revisions, membership, creator permission, saved integer shares, lifecycle, savings prefix balances and logical owner allowance. The server reuses pure settlement and savings calculations. Direct client ledger/profile reads and writes are denied; only authorized head and own inbox reads are permitted by rules. Admin keys stay server-only.
+
+Each owner receives a logical 5,000,000-byte / 5,000-financial-entry application allowance across spaces. Categories/contacts count toward bytes; repayments/refunds count as financial records but remain excluded from spending/budgets. Shared entries charge the owner. Tombstones, operation receipts and provider/index overhead are additional provider storage; cleanup paginates physical record/receipt deletion. Tombstones and receipts are retained while a space is active to prevent stale retries resurrecting data. Provider quota failures are distinct from the application allowance.
+
+Publishing is private. Registered friends need mutual acceptance, and split access needs a second invitation accepted by its recipient. Member links preserve saved shares. Turning editing off keeps accepted readers; soft removal revokes server readers while retaining history. Offline cached data cannot be remotely recalled. Creator and editor UIDs are recorded separately from the payer, and the timeline resolves them to member names.
 
 ## System overview
 
-SplitXL is a browser-only React and TypeScript single-page application built with Vite. The shared expense space is called a **split** in the interface. Internally it remains a `Group` for storage and route compatibility. Travel, dining, party, and other are visual split types, not separate calculation workflows.
+SplitXL is a local-first React and TypeScript single-page application built with Vite. The shared expense space is called a **split** in the interface. Internally it remains a `Group` for storage and route compatibility. Travel, dining, party, and other are visual split types, not separate calculation workflows.
 
-The app has no application backend or cloud ledger synchronization. Dexie manages IndexedDB on the current browser origin. Zustand persists local session identity and theme preferences in localStorage. A production service worker caches the application assets. `UsageAnalytics` explicitly tracks React Router page transitions with `@vercel/analytics/react`. Route labels replace record IDs, and the before-send hook strips query strings/fragments; no ledger values or local device IDs are provided. `/dashboard` can be filtered in Vercel to separate dashboard visitors from landing visitors (see [usage analytics](usage-analytics.md)). The app sends web analytics requests: local financial storage should not be described as a guarantee of zero external requests.
+Dexie manages IndexedDB on the current browser origin. Verified accounts optionally synchronize through authenticated Vercel endpoints backed by Firebase Authentication and Firestore. Guest mode never calls cloud-ledger endpoints. Zustand persists local session identity and theme preferences in localStorage. A production service worker caches the application assets. `UsageAnalytics` explicitly tracks React Router page transitions with `@vercel/analytics/react`. Route labels replace record IDs, and the before-send hook strips query strings/fragments; no ledger values or local device IDs are provided. `/dashboard` can be filtered in Vercel to separate dashboard visitors from landing visitors (see [usage analytics](usage-analytics.md)). The app sends web analytics requests: local financial storage should not be described as a guarantee of zero external requests.
 
 ```mermaid
 flowchart TD
@@ -91,7 +109,7 @@ The production manifest is generated by VitePWA; `index.html` must not include a
 
 ## Persistence and the financial model
 
-The current database is `splitxl_db`, with **schema version 7** and **export version 4**. Check the constants in `src/lib/db.ts` when changing these values.
+The current database is `splitxl_db`, with **schema version 8** and **export version 5**. Check the constants in `src/lib/db.ts` when changing these values.
 
 | Entity | Key relationships and role |
 | --- | --- |

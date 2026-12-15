@@ -1,3 +1,4 @@
+import { CloudRuntime } from "@/features/cloud/CloudRuntime"
 import { AppUpdateNotice } from "@/components/AppUpdateNotice"
 import { useEffect } from "react"
 import { BrowserRouter } from "react-router-dom"
@@ -30,6 +31,7 @@ function App() {
   return (
     <BrowserRouter>
       <UsageAnalytics />
+      <CloudRuntime />
       <AppRoutes />
       <AppUpdateNotice />
     </BrowserRouter>
