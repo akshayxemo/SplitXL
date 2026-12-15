@@ -27,6 +27,16 @@ import { isTripRepayment } from "../src/lib/member-payments"
 import { validateVaultLedger } from "../src/features/vaults/vault-ledger"
 import type { Vault, VaultMember, VaultEntry, Transaction } from "../src/lib/db"
 
+function validateSavings(vault: Vault, members: VaultMember[], entries: VaultEntry[]) {
+  try {
+    return validateVaultLedger(vault, members, entries)
+  } catch (error) {
+    throw new CloudError(
+      "invalid",
+      error instanceof Error ? error.message : "The savings history is invalid."
+    )
+  }
+}
 export const spacePath = (id: string) => `spaces/${id}`
 export const entryPath = (spaceId: string, table: string, id: string) =>
   `${spacePath(spaceId)}/records/${recordKey(table, id)}`
@@ -344,7 +354,7 @@ export async function applyChanges(
     if (!op.bootstrap && oldVault?.isArchived && op.changes.some((c) => c.table !== "vaults"))
       throw new CloudError("locked", "Restore this savings goal before editing its ledger.")
     if (vault && (!op.bootstrap || head.ready))
-      validateVaultLedger(
+      validateSavings(
         vault as unknown as Vault,
         records
           .filter((r) => r.table === "vaultMembers" && r.data)
@@ -498,7 +508,7 @@ export function syncService(store: CloudStore) {
         } else if (head.kind === "savings") {
           const vault = records.find((r) => r.table === "vaults")?.data
           if (!vault) throw new CloudError("invalid", "Savings goal is missing.")
-          validateVaultLedger(
+          validateSavings(
             vault as unknown as Vault,
             records
               .filter((r) => r.table === "vaultMembers" && r.data)
@@ -588,7 +598,15 @@ export function syncService(store: CloudStore) {
         for (const receipt of receipts)
           if (receipt.operationId)
             tx.delete(`${spacePath(spaceId)}/receipts/${receipt.operationId}`)
-        return { more: records.length === 150 || receipts.length === 150 }
+        const invitations = await tx.list<{ id: string }>(
+          "invitations",
+          [{ field: "spaceId", value: spaceId }],
+          150
+        )
+        for (const invitation of invitations) tx.delete(`invitations/${invitation.id}`)
+        return {
+          more: records.length === 150 || receipts.length === 150 || invitations.length === 150
+        }
       })
     },
     async usage(uid: string) {

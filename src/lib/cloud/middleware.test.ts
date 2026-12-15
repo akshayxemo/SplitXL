@@ -339,3 +339,55 @@ it("isolates durable queues when switching between two local cloud accounts", as
   expect(ops.find((op) => op.uid === "u")?.changes[0].data?.notes).toBeUndefined()
   expect(ops.find((op) => op.uid === "v")?.changes.map((c) => c.id)).toEqual(["b-expense"])
 })
+it("removes only unused device defaults when downloading cloud categories", async () => {
+  const category = {
+    name: "Food",
+    emoji: "🍔",
+    scope: "global" as const,
+    isArchived: false,
+    createdAt: now,
+    updatedAt: now
+  }
+  await db.categories.bulkPut([
+    { ...category, id: "device-default" },
+    { ...category, id: "referenced-default" }
+  ])
+  await db.personalExpenses.put({ ...expense, categoryId: "referenced-default" })
+  await db.syncSpaces.put(space)
+  setCloudActor({ accountId: "a", uid: "u" })
+  const head = {
+    ...space,
+    revision: 1,
+    epoch: 1,
+    minRevision: 0,
+    ready: true,
+    readers: ["u"],
+    members: {},
+    memberUids: {},
+    balances: {},
+    reviewCount: 0,
+    bytes: 100,
+    entries: 0,
+    updatedAt: now
+  } as CloudHead
+  await applyRemoteRecords(
+    space,
+    [
+      {
+        id: "categories:cloud-default",
+        table: "categories",
+        recordId: "cloud-default",
+        version: 1,
+        revision: 1,
+        data: { ...category, id: "cloud-default" },
+        changedAt: 1
+      }
+    ],
+    head,
+    false
+  )
+  expect(await db.categories.get("device-default")).toBeUndefined()
+  expect(await db.categories.get("referenced-default")).toBeDefined()
+  expect(await db.categories.get("cloud-default")).toBeDefined()
+  expect(await db.syncOutbox.count()).toBe(0)
+})

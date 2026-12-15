@@ -144,6 +144,28 @@ export async function applyRemoteRecords(
         } else await db.table(record.table).delete(localId(space, record.table, record.recordId))
       }
     }
+    // A fresh browser seeds its own defaults before sign-in. Drop only unused
+    // duplicates of downloaded global categories; keep every historical reference.
+    const receivedGlobal = records.filter(
+      (r) => r.table === "categories" && r.data?.scope === "global"
+    )
+    if (receivedGlobal.length) {
+      const categories = await db.categories.filter((c) => c.scope === "global").toArray()
+      const used = new Set([
+        ...(await db.personalExpenses.toArray()).map((e) => e.categoryId),
+        ...(await db.transactions.toArray()).map((e) => e.categoryId)
+      ])
+      const downloaded = new Set(receivedGlobal.map((r) => r.recordId))
+      for (const category of categories)
+        if (
+          !downloaded.has(category.id) &&
+          !used.has(category.id) &&
+          receivedGlobal.some(
+            (r) => r.data?.name === category.name && r.data?.emoji === category.emoji
+          )
+        )
+          await db.categories.delete(category.id)
+    }
     if (ackId) await db.syncOutbox.delete(ackId)
     const remaining = await db.syncOutbox.where("spaceId").equals(space.id).toArray()
     // Queued versions were assigned with the local write. Never rebase automatically:

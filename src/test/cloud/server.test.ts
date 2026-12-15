@@ -1,0 +1,392 @@
+// @vitest-environment node
+import { beforeEach, expect, it } from "vitest"
+import { syncService, entryPath } from "../../../server/sync-service"
+import { socialService } from "../../../server/social-service"
+import { MemoryCloudStore } from "./memory-store"
+import type { CloudChange, CloudHead, StoredRecord, Usage } from "../../lib/cloud/protocol"
+const now = "2026-12-01T00:00:00.000Z"
+const base = { createdAt: now, updatedAt: now }
+let store: MemoryCloudStore,
+  sync: ReturnType<typeof syncService>,
+  social: ReturnType<typeof socialService>
+beforeEach(() => {
+  store = new MemoryCloudStore()
+  sync = syncService(store)
+  social = socialService(store)
+})
+const change = (
+  table: CloudChange["table"],
+  id: string,
+  data: Record<string, unknown> | null,
+  baseVersion = 0
+): CloudChange => ({ table, id, data, baseVersion })
+async function group() {
+  await sync.create("owner", {
+    id: "group-g",
+    ownerAccountId: "a",
+    kind: "group",
+    entityId: "g",
+    name: "Trip"
+  })
+  await sync.push("owner", {
+    id: "seed",
+    spaceId: "group-g",
+    epoch: 1,
+    bootstrap: true,
+    changes: [
+      change("groups", "g", {
+        id: "g",
+        name: "Trip",
+        createdByAccountId: "a",
+        status: "active",
+        ...base
+      }),
+      change("groupMembers", "m0", {
+        id: "m0",
+        groupId: "g",
+        displayName: "Alex",
+        linkedAccountId: "a",
+        linkedRemoteUid: "owner",
+        isActive: true,
+        ...base
+      }),
+      change("groupMembers", "m1", {
+        id: "m1",
+        groupId: "g",
+        displayName: "Sam",
+        isActive: true,
+        ...base
+      })
+    ]
+  })
+  await sync.finish("owner", "group-g")
+}
+const expense = (id = "e", amount = 40000) => ({
+  id,
+  groupId: "g",
+  type: "expense",
+  title: "Gift",
+  paidByMemberId: "m0",
+  amountPaise: amount,
+  allocatedShares: { m0: amount / 2, m1: amount / 2 },
+  splitData: { method: "equal_all" },
+  transactionDateTime: now,
+  ...base
+})
+async function push(changes: CloudChange[], uid = "owner", id = crypto.randomUUID()) {
+  return sync.push(uid, { id, spaceId: "group-g", epoch: 1, changes })
+}
+it("validates paise and shares, applies idempotent transfers, and never counts advance money as another expense", async () => {
+  await group()
+  await push([change("transactions", "e", expense())])
+  const payment = {
+    id: "p",
+    groupId: "g",
+    type: "settlement_payment",
+    title: "Member repayment",
+    paidByMemberId: "m1",
+    settlementFromMemberId: "m1",
+    settlementToMemberId: "m0",
+    amountPaise: 200000,
+    transactionDateTime: now,
+    ...base
+  }
+  const op = {
+    id: "advance",
+    spaceId: "group-g",
+    epoch: 1,
+    changes: [change("transactions", "p", payment)]
+  }
+  await sync.push("owner", op)
+  await sync.push("owner", op)
+  const head = store.data.get("spaces/group-g") as CloudHead
+  expect(head.balances).toEqual({ m0: -180000, m1: 180000 })
+  expect(head.entries).toBe(2)
+  await expect(
+    push([change("transactions", "bad", { ...expense("bad"), amountPaise: 1.5 })])
+  ).rejects.toThrow()
+  await expect(
+    push([change("transactions", "bad", { ...expense("bad"), allocatedShares: { m0: 1, m1: 1 } })])
+  ).rejects.toThrow("sum")
+  await expect(
+    sync.push("owner", {
+      ...op,
+      changes: [change("transactions", "p", { ...payment, amountPaise: 1 })]
+    })
+  ).rejects.toThrow("reused")
+  expect((store.data.get("spaces/group-g") as CloudHead).entries).toBe(2)
+})
+it("keeps invitation acceptance separate from friendship and enforces contributor ownership", async () => {
+  await group()
+  const owner = await social.ensure({ uid: "owner", email: "owner@example.test" }, "Alex"),
+    sam = await social.ensure({ uid: "sam", email: "sam@example.test" }, "Sam")
+  await social.request("owner", sam.publicId)
+  const incoming = await social.friends("sam")
+  await expect(social.relationship("owner", incoming[0].id, "accept")).rejects.toThrow("recipient")
+  await social.relationship("sam", incoming[0].id, "accept")
+  await expect(sync.pull("sam", "group-g", 0, 0)).rejects.toThrow("access")
+  await social.collaborate("owner", "group-g", true)
+  const invitation = await social.invite("owner", "group-g", "m1", sam.publicId)
+  await expect(sync.pull("sam", "group-g", 0, 0)).rejects.toThrow("access")
+  await social.respondInvite("sam", invitation.id, true)
+  await push([change("transactions", "by-sam", expense("by-sam"))], "sam")
+  await push([change("transactions", "by-owner", expense("by-owner"))])
+  await expect(
+    push(
+      [change("transactions", "by-owner", { ...expense("by-owner"), title: "Hacked" }, 1)],
+      "sam"
+    )
+  ).rejects.toThrow("created")
+  await push(
+    [change("transactions", "by-sam", { ...expense("by-sam"), title: "Corrected" }, 1)],
+    "sam"
+  )
+  await social.collaborate("owner", "group-g", false)
+  await expect(
+    push([change("transactions", "another", expense("another"))], "sam")
+  ).rejects.toThrow("off")
+  expect((await sync.pull("sam", "group-g", 0, 0)).records.length).toBeGreaterThan(0)
+  expect(owner.publicId).toMatch(/^SXL-/)
+})
+it("detects edit conflicts and makes failed writes/quota checks atomic while allowing cleanup", async () => {
+  await group()
+  await push([change("transactions", "e", expense())])
+  await push([change("transactions", "e", { ...expense(), title: "First edit" }, 1)])
+  await expect(
+    push([change("transactions", "e", { ...expense(), title: "Stale edit" }, 1)])
+  ).rejects.toThrow("another device")
+  store.data.set("usage/owner", {
+    bytes: 5_000_000,
+    entries: 5000,
+    byteLimit: 5_000_000,
+    entryLimit: 5000
+  } satisfies Usage)
+  await expect(push([change("transactions", "new", expense("new"))])).rejects.toThrow("allowance")
+  expect(store.data.has(entryPath("group-g", "transactions", "new"))).toBe(false)
+  await push([change("transactions", "e", null, 2)])
+  expect((store.data.get("usage/owner") as Usage).entries).toBe(4999)
+  await sync.cleanup("owner", "group-g")
+  await expect(sync.pull("owner", "group-g", 0, 0)).rejects.toThrow("unavailable")
+  while ((await sync.purge("owner", "group-g")).more) {
+    /* Paginated cleanup. */
+  }
+  expect([...store.data.keys()].some((key) => key.startsWith("spaces/group-g/records/"))).toBe(
+    false
+  )
+  await expect(
+    sync.push("owner", {
+      id: "old-draft",
+      spaceId: "group-g",
+      epoch: 1,
+      changes: [change("transactions", "new", expense("new"))]
+    })
+  ).rejects.toThrow()
+})
+it("protects final payments and validates concurrent final settlement against current balances", async () => {
+  await group()
+  await push([change("transactions", "e", expense())])
+  const original = (store.data.get(entryPath("group-g", "groups", "g")) as StoredRecord).data!
+  await push([
+    change(
+      "groups",
+      "g",
+      { ...original, status: "settlement_in_progress", settlementStartedAt: now },
+      1
+    )
+  ])
+  const payment = {
+    id: "p",
+    groupId: "g",
+    type: "settlement_payment",
+    title: "Settlement payment",
+    paidByMemberId: "m1",
+    settlementFromMemberId: "m1",
+    settlementToMemberId: "m0",
+    amountPaise: 20000,
+    transactionDateTime: now,
+    ...base
+  }
+  const results = await Promise.allSettled([
+    push([change("transactions", "p", payment)]),
+    push([change("transactions", "p2", { ...payment, id: "p2" })])
+  ])
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
+  const head = store.data.get("spaces/group-g") as CloudHead
+  expect(head.balances).toEqual({ m0: 0, m1: 0 })
+  await expect(push([change("groups", "g", { ...original, status: "active" }, 2)])).rejects.toThrow(
+    "already"
+  )
+  await expect(push([change("transactions", "p", null, 1)])).rejects.toThrow("cannot be edited")
+})
+it("migrates flagged historical records and payments privately without claiming confirmed allocations", async () => {
+  await group()
+  const privateHead = store.data.get("spaces/group-g") as CloudHead
+  privateHead.ready = false
+  store.data.set("spaces/group-g", privateHead)
+  await sync.push("owner", {
+    id: "legacy",
+    spaceId: "group-g",
+    epoch: 1,
+    bootstrap: true,
+    changes: [
+      change("transactions", "flagged", {
+        ...expense("flagged"),
+        allocatedShares: undefined,
+        needsSplitReview: true
+      }),
+      change("transactions", "repayment", {
+        id: "repayment",
+        groupId: "g",
+        type: "settlement_payment",
+        title: "Member repayment",
+        paidByMemberId: "m1",
+        settlementFromMemberId: "m1",
+        settlementToMemberId: "m0",
+        amountPaise: 10000,
+        transactionDateTime: now,
+        ...base
+      })
+    ]
+  })
+  await sync.finish("owner", "group-g")
+  await expect(social.collaborate("owner", "group-g", true)).rejects.toThrow("Review")
+  expect((store.data.get("spaces/group-g") as CloudHead).reviewCount).toBe(1)
+})
+it("performs exact email discovery with opt-out and preserves the invitation consent boundary", async () => {
+  const profile = await social.ensure({ uid: "sam", email: "Sam@Example.test" }, "Sam")
+  await social.ensure({ uid: "owner", email: "owner@example.test" }, "Alex")
+  expect(await social.lookup("owner", { email: "sam@example.test" })).toEqual({
+    publicId: profile.publicId,
+    displayName: "Sam"
+  })
+  await social.profile("sam", { discoverable: false })
+  expect(await social.lookup("owner", { email: "sam@example.test" })).toBeNull()
+  expect(await social.lookup("owner", { publicId: profile.publicId })).toEqual({
+    publicId: profile.publicId,
+    displayName: "Sam"
+  })
+  expect(
+    JSON.stringify(await social.lookup("owner", { publicId: profile.publicId }))
+  ).not.toContain("example.test")
+})
+it("paginates a revision containing many records without dropping tied records", async () => {
+  await sync.create("owner", {
+    id: "personal-large",
+    ownerAccountId: "a",
+    kind: "personal",
+    entityId: "a",
+    name: "Personal"
+  })
+  for (let batch = 0; batch < 3; batch++)
+    await sync.push("owner", {
+      id: `batch-${batch}`,
+      spaceId: "personal-large",
+      epoch: 1,
+      bootstrap: true,
+      changes: Array.from({ length: 80 }, (_, i) => {
+        const id = `e-${String(batch * 80 + i).padStart(3, "0")}`
+        return change("personalExpenses", id, {
+          id,
+          ownerAccountId: "a",
+          title: "Lunch",
+          amountPaise: 100,
+          categoryId: "",
+          date: "2026-12-01",
+          transactionDateTime: now,
+          ...base
+        })
+      })
+    })
+  await sync.finish("owner", "personal-large")
+  let page = await sync.pull("owner", "personal-large", 0, 0)
+  const records = [...page.records]
+  expect(page.more).toBe(true)
+  while (page.more) {
+    page = await sync.pull("owner", "personal-large", page.cursor, page.head.epoch, page.after)
+    records.push(...page.records)
+  }
+  expect(new Set(records.map((r) => r.id)).size).toBe(240)
+})
+it("keeps a removed participant's offline draft from reaching the live ledger", async () => {
+  await group()
+  const sam = await social.ensure({ uid: "sam", email: "sam@example.test" }, "Sam")
+  await social.request("owner", sam.publicId)
+  await social.relationship("sam", (await social.friends("sam"))[0].id, "accept")
+  await social.collaborate("owner", "group-g", true)
+  const invite = await social.invite("owner", "group-g", "m1", sam.publicId)
+  await social.respondInvite("sam", invite.id, true)
+  const member = store.data.get(entryPath("group-g", "groupMembers", "m1")) as StoredRecord
+  await push([change("groupMembers", "m1", { ...member.data, isActive: false }, member.version)])
+  await expect(
+    push([change("transactions", "offline", expense("offline"))], "sam")
+  ).rejects.toThrow("access")
+  expect(store.data.has(entryPath("group-g", "transactions", "offline"))).toBe(false)
+  expect((store.data.get("spaces/group-g") as CloudHead).members.m1.displayName).toBe("Sam")
+})
+it("validates the entire savings chronology for backdated changes, deletions and concurrent spending", async () => {
+  const spaceId = "savings-v",
+    entry = (id: string, type: string, amountPaise: number, date = now) => ({
+      id,
+      vaultId: "v",
+      memberId: "creator",
+      type,
+      title: id,
+      amountPaise,
+      transactionDateTime: date,
+      ...base
+    })
+  await sync.create("owner", {
+    id: spaceId,
+    kind: "savings",
+    ownerAccountId: "a",
+    entityId: "v",
+    name: "Car"
+  })
+  await sync.push("owner", {
+    id: "savings-seed",
+    spaceId,
+    epoch: 1,
+    bootstrap: true,
+    changes: [
+      change("vaults", "v", {
+        id: "v",
+        ownerAccountId: "a",
+        name: "Car",
+        targetPaise: 50000,
+        isArchived: false,
+        ...base
+      }),
+      change("vaultMembers", "creator", {
+        id: "creator",
+        vaultId: "v",
+        displayName: "Alex",
+        isCreator: true,
+        isActive: true,
+        ...base
+      }),
+      change("vaultEntries", "deposit", entry("deposit", "deposit", 10001))
+    ]
+  })
+  await sync.finish("owner", spaceId)
+  const submit = (id: string, changes: CloudChange[]) =>
+    sync.push("owner", { id, spaceId, epoch: 1, changes })
+  const concurrent = await Promise.allSettled([
+    submit("spend-a", [change("vaultEntries", "spend-a", entry("spend-a", "spend", 6000))]),
+    submit("spend-b", [change("vaultEntries", "spend-b", entry("spend-b", "spend", 6000))])
+  ])
+  expect(concurrent.filter((r) => r.status === "fulfilled")).toHaveLength(1)
+  await expect(
+    submit("backdated", [
+      change(
+        "vaultEntries",
+        "backdated",
+        entry("backdated", "spend", 1, "2026-11-30T00:00:00.000Z")
+      )
+    ])
+  ).rejects.toThrow("point in time")
+  await expect(
+    submit("delete-deposit", [change("vaultEntries", "deposit", null, 1)])
+  ).rejects.toThrow("point in time")
+  const saved = (store.data.get(entryPath(spaceId, "vaultEntries", "deposit")) as StoredRecord).data
+  expect(saved?.amountPaise).toBe(10001)
+})

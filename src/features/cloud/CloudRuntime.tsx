@@ -47,7 +47,18 @@ export function CloudRuntime() {
       const [{ cloudDatabase, restoredCloudUser }, { collection, query, where, onSnapshot, doc }] =
         await Promise.all([import("@/lib/cloud/firebase"), import("firebase/firestore")])
       const remote = await restoredCloudUser()
-      if (closed || remote?.uid !== user.remoteUid) return
+      if (closed) return
+      if (remote?.uid !== user.remoteUid) {
+        await db.syncSpaces
+          .where("accountId")
+          .equals(user.accountId)
+          .filter((space) => space.enabled)
+          .modify({
+            status: "attention",
+            error: "Reconnect your cloud account to sync. Cached records remain available offline."
+          })
+        return
+      }
       stopHeads = onSnapshot(
         query(
           collection(cloudDatabase(), "spaces"),
@@ -64,7 +75,11 @@ export function CloudRuntime() {
               return !local || local.revision !== doc.data().revision
             })
           ).then((changed) => {
-            if (changed.some(Boolean)) run()
+            if (
+              changed.some(Boolean) ||
+              snapshot.docChanges().some((change) => change.type === "removed")
+            )
+              run()
           })
         },
         () => {}
