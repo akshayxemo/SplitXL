@@ -74,7 +74,7 @@ it("handles corrections and deletion reaching a goal without rewriting member hi
 it("round-trips vault backups, remaps merge collisions and rolls back invalid imports",async()=>{
   await saveVaultEntry(id,"a",input(100))
   const payload=parseImportFile(JSON.stringify(await exportAllData()))
-  expect(payload.exportVersion).toBe(4)
+  expect(payload.exportVersion).toBe(5)
   await importAllData(payload,{mode:"replace"})
   expect(vaultTotals(await db.vaultEntries.toArray()).balance).toBe(100)
   await importAllData(payload,{mode:"merge",newUser:{accountId:"a",deviceId:"d",displayName:"Alex"}})
@@ -126,7 +126,7 @@ it("upgrades an existing version-six database without changing its records",asyn
   await legacy.table("accounts").add({id:"existing",displayName:"Existing",createdAt:now,updatedAt:now})
   legacy.close();await db.open()
   expect((await db.accounts.get("existing"))?.displayName).toBe("Existing")
-  expect(await db.vaults.count()).toBe(0);expect(db.verno).toBe(7)
+  expect(await db.vaults.count()).toBe(0);expect(db.verno).toBe(8)
 })
 
 it("preserves tied entry order when merge collisions require new IDs",async()=>{

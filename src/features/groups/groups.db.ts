@@ -75,6 +75,8 @@ export async function restoreGroup(id: string): Promise<void> {
 }
 
 export async function deleteGroup(id: string): Promise<void> {
+  const synced=await db.syncSpaces.where("entityId").equals(id).filter(space=>space.enabled&&space.kind==="group").first()
+  if(synced)await (await import("@/lib/cloud/sync")).removeCloudSpace(synced)
   const group = await getGroupOrThrow(id)
   if (group.status === "settlement_in_progress") {
     throw new Error("Cannot delete a group during settlement.")
@@ -105,7 +107,8 @@ export async function getGroupsForAccount(
   const memberOf = await db.groupMembers
     .filter((m) => m.linkedAccountId === accountId && m.isActive)
     .toArray()
-  const groupIds = [...new Set(memberOf.map((m) => m.groupId))]
+  const owned = await db.groups.where("createdByAccountId").equals(accountId).toArray()
+  const groupIds = [...new Set([...memberOf.map((m) => m.groupId),...owned.map(g=>g.id)])]
   const groups = await db.groups.bulkGet(groupIds)
   return groups
     .filter((g): g is Group => !!g)
@@ -124,7 +127,8 @@ export async function getArchivedGroups(accountId: string): Promise<Group[]> {
   const memberOf = await db.groupMembers
     .filter((m) => m.linkedAccountId === accountId && m.isActive)
     .toArray()
-  const groupIds = [...new Set(memberOf.map((m) => m.groupId))]
+  const owned = await db.groups.where("createdByAccountId").equals(accountId).toArray()
+  const groupIds = [...new Set([...memberOf.map((m) => m.groupId),...owned.map(g=>g.id)])]
   const groups = await db.groups.bulkGet(groupIds)
   return groups.filter((g): g is Group => !!g && g.status === "archived")
 }
@@ -197,6 +201,7 @@ export async function addGroupMemberFromFriend(input: {
     email: friend.email,
     phone: friend.phone,
     linkedFriendId: friend.id,
+    linkedRemoteUid: friend.linkedRemoteUid,
     isActive: true,
     createdAt: now,
     updatedAt: now,

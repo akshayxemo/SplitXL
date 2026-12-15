@@ -1,5 +1,5 @@
 import type { Transaction, GroupMember, SplitData } from "@/lib/db"
-import { sumPaise } from "@/lib/money"
+import { sumPaise } from "./money"
 
 export function computeShares(
   transaction: Transaction,

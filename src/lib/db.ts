@@ -1,8 +1,10 @@
+import type { AccountBinding, SyncSpace, SyncRecord, OutboxOperation, MigrationCheckpoint, MigrationBackup, FriendConnection, SplitInvitation } from "./cloud/protocol"
+import { installSyncMiddleware } from "./cloud/middleware"
 import Dexie, { type EntityTable } from "dexie"
 import { freezeLegacyTransaction } from "@/lib/settlement"
 
-export const SCHEMA_VERSION = 7
-export const EXPORT_VERSION = 4
+export const SCHEMA_VERSION = 8
+export const EXPORT_VERSION = 5
 
 export interface Vault {
   id: string
@@ -40,6 +42,9 @@ export interface AuthUser {
   accountId: string
   deviceId: string
   displayName: string
+  mode?: "guest" | "cloud"
+  remoteUid?: string
+  email?: string
   /** @deprecated use accountId */
   userId?: string
 }
@@ -54,6 +59,8 @@ export interface Account {
 }
 
 export interface Friend {
+  linkedRemoteUid?: string
+  publicId?: string
   id: string
   ownerAccountId: string
   displayName: string
@@ -115,6 +122,7 @@ export interface Group {
 }
 
 export interface GroupMember {
+  linkedRemoteUid?: string
   id: string
   groupId: string
   displayName: string
@@ -153,6 +161,8 @@ export interface Transaction {
   settlementFromMemberId?: string
   settlementToMemberId?: string
   paymentPhase?: "trip" | "settlement"
+  createdByUid?: string
+  updatedByUid?: string
   notes?: string
   transactionDateTime: string
   createdAt: string
@@ -206,7 +216,15 @@ export interface LegacySettlementRecord {
   createdAt: string
 }
 
-class AppDatabase extends Dexie {
+export class AppDatabase extends Dexie {
+  accountBindings!: EntityTable<AccountBinding, "id">
+  syncSpaces!: EntityTable<SyncSpace, "id">
+  syncRecords!: EntityTable<SyncRecord, "id">
+  syncOutbox!: EntityTable<OutboxOperation, "id">
+  migrationCheckpoints!: EntityTable<MigrationCheckpoint, "id">
+  migrationBackups!: EntityTable<MigrationBackup, "id">
+  friendConnections!: EntityTable<FriendConnection, "id">
+  splitInvitations!: EntityTable<SplitInvitation, "id">
   vaults!: EntityTable<Vault, "id">
   vaultMembers!: EntityTable<VaultMember, "id">
   vaultEntries!: EntityTable<VaultEntry, "id">
@@ -222,8 +240,8 @@ class AppDatabase extends Dexie {
   settlements!: EntityTable<LegacySettlementRecord, "id">
   appMeta!: EntityTable<AppMeta, "id">
 
-  constructor() {
-    super("splitxl_db")
+  constructor(name="splitxl_db") {
+    super(name)
 
     this.version(1).stores({
       categories: "id, scope, groupId, ownerUserId, isArchived",
@@ -322,6 +340,17 @@ class AppDatabase extends Dexie {
       vaultMembers: "id, vaultId",
       vaultEntries: "id, vaultId, [vaultId+transactionDateTime]",
     })
+    this.version(8).stores({
+      accountBindings: "id, &uid, accountId",
+      syncSpaces: "id, accountId, uid, entityId",
+      syncRecords: "id, spaceId, [table+recordId]",
+      syncOutbox: "id, accountId, uid, spaceId, createdAt",
+      migrationCheckpoints: "id, accountId, uid, spaceId",
+      migrationBackups: "id, accountId",
+      friendConnections: "id, accountId, peerUid",
+      splitInvitations: "id, accountId",
+    })
+    installSyncMiddleware(this)
   }
 }
 
