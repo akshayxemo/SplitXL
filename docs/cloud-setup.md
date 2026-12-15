@@ -51,8 +51,11 @@ Run checks:
 npm test
 npm run lint
 npm run build
+npm run test:server-runtime
 npm run test:cloud
 ```
+
+`test:server-runtime` emits the API dependency graph and loads it using native Node without Vite/tsx resolution. It checks configuration and unauthenticated JSON responses without contacting Firebase. Production builds run this check automatically. Server runtime imports must use explicit `.js` extensions, including shared financial helpers.
 
 `test:cloud` starts disposable Auth/Firestore emulators and tests real ID tokens, rules and concurrent Firestore transactions. Java must be on PATH. The regular suite skips emulator-only tests when hosts are unset. To reuse running emulators, run the emulator test directly with both host variables set.
 

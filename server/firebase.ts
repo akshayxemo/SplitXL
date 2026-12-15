@@ -1,7 +1,7 @@
 import { getApps, initializeApp, cert } from "firebase-admin/app"
 import { getAuth } from "firebase-admin/auth"
 import { getFirestore, type Transaction } from "firebase-admin/firestore"
-import type { CloudStore, StoreTransaction, Filter } from "./store"
+import type { CloudStore, StoreTransaction, Filter } from "./store.js"
 
 function app() {
   return (

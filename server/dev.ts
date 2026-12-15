@@ -1,6 +1,6 @@
 import { createServer } from "node:http"
 import type { VercelRequest, VercelResponse } from "@vercel/node"
-import handler from "../api/cloud"
+import handler from "../api/cloud.js"
 const port = Number(process.env.SPLITXL_API_PORT ?? 8788)
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`)

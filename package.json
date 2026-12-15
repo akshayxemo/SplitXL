@@ -31,7 +31,7 @@
   ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
+    "build": "tsc -b && tsc -p tsconfig.server.json && npm run test:server-runtime && vite build",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -39,7 +39,8 @@
     "typecheck:server": "tsc -p tsconfig.server.json",
     "dev:api": "tsx watch server/dev.ts",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-splitxl",
-    "test:cloud": "firebase emulators:exec --only auth,firestore --project demo-splitxl \"vitest run src/test/cloud/emulator.test.ts\""
+    "test:cloud": "firebase emulators:exec --only auth,firestore --project demo-splitxl \"vitest run src/test/cloud/emulator.test.ts\"",
+    "test:server-runtime": "node scripts/check-server-runtime.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

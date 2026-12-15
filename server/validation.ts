@@ -1,14 +1,14 @@
 import { z } from "zod"
-import type { CloudRecord, CloudTable, CloudHead } from "../src/lib/cloud/protocol"
-import { CloudError } from "../src/lib/cloud/protocol"
+import type { CloudRecord, CloudTable, CloudHead } from "../src/lib/cloud/protocol.js"
+import { CloudError } from "../src/lib/cloud/protocol.js"
 import {
   computeNetBalances,
   computeShares,
   validateSplitData,
   simplifyDebts
-} from "../src/lib/settlement"
-import type { Transaction, GroupMember } from "../src/lib/db"
-import { isTripRepayment } from "../src/lib/member-payments"
+} from "../src/lib/settlement.js"
+import type { Transaction, GroupMember } from "../src/lib/db.js"
+import { isTripRepayment } from "../src/lib/member-payments.js"
 
 const id = z
   .string()

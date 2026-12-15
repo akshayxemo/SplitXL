@@ -1,8 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto"
 import { z } from "zod"
-import { CloudError, type CloudHead, type StoredRecord } from "../src/lib/cloud/protocol"
-import type { CloudStore, StoreTransaction } from "./store"
-import { applyChanges, pairKey, readable, spacePath, entryPath } from "./sync-service"
+import { CloudError, type CloudHead, type StoredRecord } from "../src/lib/cloud/protocol.js"
+import type { CloudStore, StoreTransaction } from "./store.js"
+import { applyChanges, pairKey, readable, spacePath, entryPath } from "./sync-service.js"
 export interface VerifiedActor {
   uid: string
   email: string

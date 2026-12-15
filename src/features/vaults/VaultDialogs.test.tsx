@@ -48,7 +48,7 @@ it("keeps the savings goal draft intact while nested date and calculator dialogs
   await vi.waitFor(async()=>{await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0))});expect(close).toHaveBeenCalledTimes(1)})
   expect(saved).toHaveBeenCalledWith(true)
   const entry=(await db.vaultEntries.toArray())[0]
-  expect(entry.amountPaise).toBe(90000);expect(entry.transactionDateTime).toContain("2026-12-12")
+  expect(entry.amountPaise).toBe(90000);expect([new Date(entry.transactionDateTime).getFullYear(),new Date(entry.transactionDateTime).getMonth()+1,new Date(entry.transactionDateTime).getDate()]).toEqual([2026,12,12])
 })
 it("does not save or dismiss an incomplete entry",async()=>{
   await act(async()=>{document.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));await new Promise(resolve=>setTimeout(resolve,20))})

@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node"
 import { z } from "zod"
-import { adminAuth, firestoreStore } from "../server/firebase"
-import { syncService } from "../server/sync-service"
-import { socialService } from "../server/social-service"
-import { CloudError, type SpaceKind } from "../src/lib/cloud/protocol"
+import { adminAuth, firestoreStore } from "../server/firebase.js"
+import { syncService } from "../server/sync-service.js"
+import { socialService } from "../server/social-service.js"
+import { CloudError, type SpaceKind } from "../src/lib/cloud/protocol.js"
 
 const sync = syncService(firestoreStore),
   social = socialService(firestoreStore)
