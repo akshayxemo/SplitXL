@@ -49,7 +49,7 @@ try {
     assert.equal(status,401);assert.equal(body.code,'auth');
     console.log('Native Node server runtime passed: configuration and auth errors return JSON.');
   `
-  execFileSync(process.execPath, ["--input-type=module", "-e", probe], { cwd: output, stdio: "inherit" })
+  execFileSync(process.execPath, ["--no-experimental-require-module", "--input-type=module", "-e", probe], { cwd: output, stdio: "inherit" })
 } finally {
   await rm(output, { recursive: true, force: true })
 }
