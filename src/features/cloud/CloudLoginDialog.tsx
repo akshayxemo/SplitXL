@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Cloud, Mail, KeyRound, RefreshCw, Send, LogIn } from "lucide-react"
+import { Mail, KeyRound, BadgeCheck, Send, LogIn, UserRoundPlus } from "lucide-react"
 import { FocusDialog } from "@/components/FocusDialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -68,11 +68,12 @@ function CloudLoginContent({ open, onClose, onSuccess, localId }: CloudLoginProp
           <Button
             type="button"
             variant="outline"
-            className="w-full"
+            className="w-full gap-2.5 border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f2f2f2] dark:border-[#8e918f] dark:bg-white dark:text-[#1f1f1f] dark:hover:bg-[#f2f2f2]"
             disabled={busy}
             onClick={() => run(() => loginCloud({ method: "google", localId }), true)}
           >
-            <Cloud />
+            {/* Official Google Identity logo: https://developers.google.com/identity/branding-guidelines */}
+            <img src="/google-g.png" alt="" aria-hidden="true" width={18} height={18} className="size-[18px] shrink-0 object-contain" />
             Continue with Google
           </Button>
           <p className="text-xs text-muted-foreground">
@@ -143,7 +144,7 @@ function CloudLoginContent({ open, onClose, onSuccess, localId }: CloudLoginProp
               </p>
             )}
             <Button type="submit" className="w-full" disabled={busy}>
-              <LogIn />
+              {register ? <UserRoundPlus /> : <Mail />}
               {busy ? "Please wait…" : register ? "Create account" : "Sign in with email"}
             </Button>
           </form>
@@ -158,7 +159,7 @@ function CloudLoginContent({ open, onClose, onSuccess, localId }: CloudLoginProp
                 setMessage("")
               }}
             >
-              <Mail />
+              {register ? <LogIn /> : <UserRoundPlus />}
               {register ? "I already have an account" : "Create an email account"}
             </Button>
             <Button
@@ -183,7 +184,7 @@ function CloudLoginContent({ open, onClose, onSuccess, localId }: CloudLoginProp
               disabled={busy}
               onClick={() => run(() => bindSignedInAccount(localId), true)}
             >
-              <RefreshCw />I verified my email
+              <BadgeCheck />I verified my email
             </Button>
             <Button
               type="button"
