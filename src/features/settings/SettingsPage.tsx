@@ -1,3 +1,6 @@
+import { useLiveQuery } from "dexie-react-hooks"
+import { disconnectCloudSession } from "@/lib/cloud/accounts"
+import { AccountSyncPanel } from "@/features/cloud/AccountSyncPanel"
 import { AppUpdateSettings } from "@/components/AppUpdateNotice"
 import { Save as ActionSave } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -20,6 +23,7 @@ import {
   exportAllData,
   exportExpensesCsv,
   importAllData,
+  importPrivateWorkspace,
   parseImportFile,
   type ExportPayload,
   type ImportPreview,
@@ -30,6 +34,7 @@ import { getAccount } from "@/features/accounts/accounts.db"
 export function SettingsPage() {
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
+  const cloudImport=useLiveQuery(async()=>user.mode==="cloud"||Boolean(await db.syncSpaces.filter(space=>space.enabled).count()),[user.mode])??user.mode==="cloud"
   const setUser = useAuthStore((s) => s.setUser)
   const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
@@ -43,7 +48,7 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [importPayload, setImportPayload] = useState<ExportPayload | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
-  const [importMode, setImportMode] = useState<"replace" | "merge">("replace")
+  const [importMode, setImportMode] = useState<"replace" | "merge">(user.mode==="cloud"?"merge":"replace")
   const [showImportModal, setShowImportModal] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteStep, setDeleteStep] = useState<"choose" | "confirm">("choose")
@@ -90,6 +95,10 @@ export function SettingsPage() {
   async function executeImport() {
     if (!importPayload) return
     try {
+      if(user.mode==="cloud"||await db.syncSpaces.filter(space=>space.enabled).count()){
+        const imported=await importPrivateWorkspace(importPayload)
+        await disconnectCloudSession();setUser(imported);setMessage("Imported into a separate offline workspace. Existing cloud data was left intact.");setShowImportModal(false);return
+      }
       await importAllData(importPayload, {
         mode: importMode,
         newUser: normalizeAuthUser(user),
@@ -170,6 +179,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
+      <AccountSyncPanel />
       <Card>
         <CardHeader>
           <CardTitle>Appearance</CardTitle>
@@ -249,17 +259,17 @@ export function SettingsPage() {
       <ConfirmationModal
         open={showImportModal}
         onOpenChange={setShowImportModal}
-        title="Import data"
-        description={
+        title={cloudImport?"Import an offline copy":"Import data"}
+        description={cloudImport?"This backup will open in a separate offline workspace. Existing accounts and cloud history remain intact. Registered links and shared access are not imported.":
           importPreview
             ? `Account: ${importPreview.accountName}. Will import ${importPreview.groups} groups, ${importPreview.transactions} transactions, ${importPreview.categories} categories, ${importPreview.friends} friends, ${importPreview.vaults} savings goals and ${importPreview.vaultEntries} savings entries.`
             : "Importing data may replace or merge with your existing data."
         }
-        confirmLabel={importMode === "replace" ? "Replace Existing Data" : "Merge Data"}
+        confirmLabel={cloudImport?"Create offline copy":importMode === "replace" ? "Replace Existing Data" : "Merge Data"}
         onConfirm={executeImport}
       />
 
-      {showImportModal && importPreview && (
+      {showImportModal && importPreview && !cloudImport && (
         <Card>
           <CardContent className="pt-6 space-y-3">
             <Label>Import mode</Label>

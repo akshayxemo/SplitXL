@@ -1,3 +1,6 @@
+import { GroupCollaboration, MemberAccountBadge } from "@/features/cloud/GroupCollaboration"
+import { IdentityDialog } from "@/features/cloud/IdentityDialog"
+import { ScanLine } from "lucide-react"
 import { AmountInput } from "@/components/AmountInput"
 import { deleteTripRepayment } from "@/features/settlements/settlements.db"
 import { PaymentDialog } from "@/features/settlements/PaymentDialog"
@@ -52,6 +55,8 @@ export function GroupDetailPage() {
   const [editingRepayment, setEditingRepayment] = useState<Transaction | null>(null)
   const [showExpenseForm, setShowExpenseForm] = useState(false)
   const [showMemberForm, setShowMemberForm] = useState(false)
+  const [showAccountLookup,setShowAccountLookup] = useState(false)
+  const cloudSpace = useLiveQuery(()=>groupId?db.syncSpaces.where("entityId").equals(groupId).filter(s=>s.accountId===accountId).first():undefined,[groupId,accountId])
   const [reviewTx, setReviewTx] = useState<Transaction | null>(null)
   const [reviewPayer, setReviewPayer] = useState("")
   const [reviewShares, setReviewShares] = useState<Record<string, string>>({})
@@ -97,8 +102,9 @@ export function GroupDetailPage() {
       getGroupMembers(groupId),
       getGroupTransactions(groupId),
     ])
+    if(group&&group.createdByAccountId!==accountId&&!members.some(m=>m.linkedAccountId===accountId&&m.isActive))return {group:undefined,members:[],transactions:[],spent:0}
     return { group, members, transactions, spent: sumGroupExpenses(transactions) }
-  }, [groupId])
+  }, [groupId,accountId])
 
   const categories = useLiveQuery(
     () => (groupId ? getCategoriesForUser(accountId, groupId) : []),
@@ -111,6 +117,8 @@ export function GroupDetailPage() {
   if (!data.group) return <p className="text-destructive">Split not found.</p>
 
   const { group } = data
+  const participant = cloudSpace?.enabled && cloudSpace.role === "participant"
+  const participantReadOnly = participant && !cloudSpace.collaborative
   const activeMembers = data.members.filter((m) => m.isActive)
   const expenseCount = data.transactions.filter(t => t.type === "expense").length
   const repaymentCount = data.transactions.filter(t => t.type === "settlement_payment").length
@@ -232,6 +240,7 @@ export function GroupDetailPage() {
         </CardContent>
       </Card>
 
+      <GroupCollaboration group={group} members={data.members} />
       <div className="flex gap-1 overflow-x-auto border-b border-border">
         {(["expenses", "members", "settlements", "analytics"] as const).map((t) => (
           <button
@@ -252,7 +261,7 @@ export function GroupDetailPage() {
       {tab === "expenses" && (
         <div className="space-y-4">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><ReceiptText aria-hidden="true" className="size-4" /><span>{expenseCount} {expenseCount === 1 ? "expense" : "expenses"}</span>{repaymentCount > 0 && <span>· {repaymentCount} {repaymentCount === 1 ? "repayment" : "repayments"}</span>}{refundCount > 0 && <span>· {refundCount} {refundCount === 1 ? "refund" : "refunds"}</span>}</p>
-          {!locked && group.status !== "archived" && (
+          {!locked && group.status !== "archived" && !participantReadOnly && (
             <div className="flex flex-wrap gap-2"><Button
               onClick={() => {
                 setError(null)
@@ -412,7 +421,8 @@ export function GroupDetailPage() {
             transactions={data.transactions}
             members={data.members}
             categories={categories ?? []}
-            groupReadOnly={locked || group.status === "archived" || group.status === "settled"}
+            groupReadOnly={locked || group.status === "archived" || group.status === "settled" || Boolean(participantReadOnly)}
+            canEditTransaction={tx=>!participant||tx.createdByUid===user.remoteUid}
             onReview={(tx) => { setReviewTx(tx); setReviewPayer(data.members.some(m => m.id === tx.paidByMemberId) ? tx.paidByMemberId : ""); setReviewShares({}); setReviewError(""); setHistoricalName("") }}
             onEdit={(tx) => {
               if (tx.type === "settlement_payment") { setEditingRepayment(tx); return }
@@ -443,14 +453,16 @@ export function GroupDetailPage() {
         </div>
       )}
 
+      <IdentityDialog open={showAccountLookup} onClose={()=>setShowAccountLookup(false)} />
       {tab === "members" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="inline-flex items-center gap-2 text-sm text-muted-foreground"><Users aria-hidden="true" className="size-4" /><span>{activeMembers.length} {activeMembers.length === 1 ? "member" : "members"}</span></p>
-            {!locked && group.status !== "archived" && <Button onClick={() => { setError(null); setShowMemberForm(true) }}><ActionUserPlus /> Add person</Button>}
+            {!locked && group.status !== "archived" && !participant && <Button onClick={() => { setError(null); setShowMemberForm(true) }}><ActionUserPlus /> Add person</Button>}
           </div>
           <FocusDialog open={showMemberForm} onOpenChange={setShowMemberForm} title="Add a person">
                 <form onSubmit={handleAddMember} className="space-y-3">
+                  {user.mode==="cloud"&&<Button type="button" variant="outline" onClick={()=>setShowAccountLookup(true)}><ScanLine />Find account / scan QR</Button>}
                   <div className="flex flex-wrap gap-2">
                     {(["friend", "new", "save_friend"] as const).map((mode) => (
                       <Button
@@ -482,7 +494,7 @@ export function GroupDetailPage() {
                                   : "border-transparent hover:bg-muted"
                               }`}
                             >
-                              <span className="font-medium">{f.displayName}</span>
+                              <span className="font-medium">{f.displayName}{f.linkedRemoteUid?" · Connected account":" · Local contact"}</span>
                               {contactLine && (
                                 <span className="block text-xs text-muted-foreground">{contactLine}</span>
                               )}
@@ -511,7 +523,7 @@ export function GroupDetailPage() {
                 <CardContent className="py-4 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
                     <div className="min-w-0 flex-1 basis-36 break-words">
-                      <span className="font-medium">{m.displayName}</span>
+                      <span className="font-medium">{m.displayName}</span><MemberAccountBadge member={m} />
                       {(m.email || m.phone) && (
                         <p className="text-xs text-muted-foreground">{[m.email, m.phone].filter(Boolean).join(" · ")}</p>
                       )}
@@ -527,7 +539,7 @@ export function GroupDetailPage() {
                       >
                         <ActionEye /> {viewMemberId === m.id ? "Hide" : "View"}
                       </Button>
-                      {!locked && group.status !== "archived" && (
+                      {!locked && group.status !== "archived" && !participant && (
                         <Button
                           variant="ghost"
                           size="sm"

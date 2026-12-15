@@ -211,13 +211,13 @@ export function GroupsPage() {
                   <div className="min-w-0 flex-1 break-words">
                     <CardTitle><Link to={`/groups/${group.id}`} className="hover:text-primary">{({travel: "✈️", dining: "🍽️", party: "🎉", other: "✨"})[group.projectType ?? "other"]} {group.name}</Link></CardTitle>
                   </div>
-                  <ActionMenu label={`Actions for ${group.name}`} actions={[
+                  {group.createdByAccountId===accountId && <ActionMenu label={`Actions for ${group.name}`} actions={[
                     ...(group.status === "active" ? [{ label: "Edit split", icon: Pencil, onSelect: () => { setEditGroup(group); setName(group.name); setProjectType(group.projectType ?? "other"); setDescription(group.description ?? ""); setBudget(group.budgetPaise ? String(group.budgetPaise / 100) : "") } }] : []),
                     group.status === "archived"
                       ? { label: "Restore split", icon: ArchiveRestore, onSelect: () => setConfirm({ type: "restore", group }) }
                       : { label: "Archive split", icon: Archive, disabled: group.status === "settlement_in_progress", onSelect: () => setConfirm({ type: "archive", group }) },
                     { label: "Delete split", icon: Trash2, destructive: true, disabled: group.status === "settlement_in_progress", onSelect: () => setConfirm({ type: "delete", group }) },
-                  ]} />
+                  ]} />}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
                   <StatusBadge status={group.status} />

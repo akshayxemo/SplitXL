@@ -17,6 +17,7 @@ interface TransactionTimelineProps {
   members: GroupMember[]
   categories: Category[]
   groupReadOnly: boolean
+  canEditTransaction?: (transaction:Transaction)=>boolean
   onReview?: (transaction: Transaction) => void
   onEdit?: (transaction: Transaction) => void
   onDelete?: (transaction: Transaction) => void
@@ -27,6 +28,7 @@ export function TransactionTimeline({
   members,
   categories,
   groupReadOnly,
+  canEditTransaction,
   onReview,
   onEdit,
   onDelete,
@@ -79,6 +81,7 @@ export function TransactionTimeline({
 
               {expanded && (
                 <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
+                  {tx.createdByUid && <p className="text-muted-foreground">Recorded by {members.find(m=>m.linkedRemoteUid===tx.createdByUid)?.displayName??"a former participant"}{tx.updatedByUid&&tx.updatedByUid!==tx.createdByUid?` · Last edited by ${members.find(m=>m.linkedRemoteUid===tx.updatedByUid)?.displayName??"a former participant"}`:""}</p>}
                   {tx.notes && (
                     <p>
                       <span className="text-muted-foreground">Notes:</span> {tx.notes}
@@ -147,7 +150,7 @@ export function TransactionTimeline({
                     </p>
                   )}
                   {tx.needsSplitReview && onReview && <Button size="sm" onClick={() => onReview(tx)}><ActionClipboardCheck /> Review shares</Button>}
-                  {!groupReadOnly && !tx.needsSplitReview && (tx.type !== "settlement_payment" || isTripRepayment(tx)) && (
+                  {!groupReadOnly && (!canEditTransaction || canEditTransaction(tx)) && !tx.needsSplitReview && (tx.type !== "settlement_payment" || isTripRepayment(tx)) && (
                     <div className="flex gap-2 pt-2">
                       {onEdit && (
                         <Button variant="outline" size="sm" onClick={() => onEdit(tx)}>

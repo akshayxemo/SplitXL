@@ -26,6 +26,9 @@ export function normalizeAuthUser(user: AuthUser): AuthUser {
     accountId,
     deviceId: user.deviceId,
     displayName: user.displayName,
+    mode: user.mode ?? "guest",
+    remoteUid: user.mode === "cloud" ? user.remoteUid : undefined,
+    email: user.mode === "cloud" ? user.email : undefined,
   }
 }
 
@@ -37,6 +40,7 @@ export async function createGuestUser(displayName: string): Promise<AuthUser> {
     accountId,
     deviceId: existing?.deviceId ?? generateDeviceId(),
     displayName: displayName.trim(),
+    mode: "guest",
   }
 
   await syncAuthAccount(user.accountId, user.displayName)

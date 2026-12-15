@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import { sanitizeUsageEvent, usagePath } from "../usage-analytics"
 it("separates dashboard usage from welcome views and groups record paths without exposing IDs",()=>{
+  expect(usagePath("/connect/SXL-PRIVATE00000")).toBe("/connect/:id")
   expect(usagePath("/dashboard")).toBe("/dashboard")
   expect(usagePath("/login")).toBe("/login")
   expect(usagePath("/vaults/private-vault-id")).toBe("/vaults/:id")

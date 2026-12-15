@@ -1,3 +1,6 @@
+import { AccountSyncStatus } from "@/features/cloud/SyncStatus"
+import { CloudIntroduction } from "@/features/cloud/CloudIntroduction"
+import { disconnectCloudSession } from "@/lib/cloud/accounts"
 import { BrandLogo } from "@/components/BrandLogo"
 import { useState } from "react"
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom"
@@ -34,15 +37,15 @@ export function AppLayout() {
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r bg-card p-4 md:flex">
       <NavLink to="/dashboard" onClick={() => setOpen(false)} className="px-3 py-5 text-2xl font-black tracking-tight"><BrandLogo /></NavLink>
       <nav className="flex-1 space-y-1 overflow-y-auto">{primary.map(link)}<p className="px-4 pb-2 pt-7 text-xs font-bold uppercase tracking-widest text-muted-foreground">More</p>{secondary.map(link)}</nav>
-      <div className="border-t pt-4"><p className="truncate px-4 text-sm font-semibold">{user?.displayName}</p><Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => setConfirmLogout(true)}><LogOut /> Log out</Button></div>
+      <div className="border-t pt-4"><p className="truncate px-4 text-sm font-semibold">{user?.displayName}</p><div className="px-4 pt-1"><AccountSyncStatus /></div><Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => setConfirmLogout(true)}><LogOut /> Log out</Button></div>
     </aside>
-    <div className="flex min-h-screen flex-col md:ml-64"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/95 px-5 md:hidden"><BrandLogo /></header><main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-8 md:pb-8"><Outlet /></main>
+    <div className="flex min-h-screen flex-col md:ml-64"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/95 px-5 md:hidden"><BrandLogo /><AccountSyncStatus /></header><main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-8 md:pb-8"><CloudIntroduction key={user?.accountId} /><Outlet /></main>
       <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">{primary.map(({to,label,icon:Icon}) => <NavLink key={to} to={to} className={({isActive}) => cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold",isActive ? "text-primary" : "text-muted-foreground")}><Icon className="size-5" />{label}</NavLink>)}<button type="button" aria-label="More navigation" aria-expanded={open} onClick={() => setOpen(true)} className={cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold", open || secondaryActive ? "text-primary" : "text-muted-foreground")}><MoreHorizontal className="size-5" />More</button></nav>
     </div>
     <FocusDialog open={open} onOpenChange={setOpen} title="More">
       <nav aria-label="More navigation" className="space-y-1">{secondary.map(link)}</nav>
-      <div className="mt-5 border-t pt-4"><p className="truncate px-4 text-sm font-semibold">{user?.displayName}</p><Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => { setOpen(false); setConfirmLogout(true) }}><LogOut />Log out</Button></div>
+      <div className="mt-5 border-t pt-4"><p className="truncate px-4 text-sm font-semibold">{user?.displayName}</p><div className="px-4 pt-1"><AccountSyncStatus /></div><Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => { setOpen(false); setConfirmLogout(true) }}><LogOut />Log out</Button></div>
     </FocusDialog>
-    <ConfirmationModal open={confirmLogout} onOpenChange={setConfirmLogout} title="Log out?" description="You will need to sign in again to access your data." confirmLabel="Log out" onConfirm={() => { logout(); navigate("/login", {replace:true}) }} />
+    <ConfirmationModal open={confirmLogout} onOpenChange={setConfirmLogout} title="Log out?" description="You will need to sign in again to access your data." confirmLabel="Log out" onConfirm={async () => { if(user?.mode==="cloud") await disconnectCloudSession(); logout(); navigate("/login", {replace:true}) }} />
   </div>
 }

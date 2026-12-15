@@ -1,3 +1,5 @@
+import { CloudLoginDialog } from "@/features/cloud/CloudLoginDialog"
+import { Cloud as CloudIcon } from "lucide-react"
 import { BrandLogo } from "@/components/BrandLogo"
 import { ArrowLeft as ActionArrowLeft, ArrowRight as ActionArrowRight, Download as ActionDownload, Trash2 as ActionTrash2, Upload as ActionUpload, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useRef, useState } from "react"
@@ -82,6 +84,7 @@ function LoginHomeLink() {
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const [cloudOpen,setCloudOpen] = useState(false)
   const setUser = useAuthStore((s) => s.setUser)
   const lastAccount = useAuthStore((s) => s.lastAccount)
   const clearLastAccount = useAuthStore((s) => s.clearLastAccount)
@@ -104,6 +107,10 @@ export function LoginPage() {
 
   async function handleContinue() {
     if (!lastAccount) return
+    if (lastAccount.mode === "cloud" && lastAccount.remoteUid) {
+      setUser({...lastAccount,deviceId:localStorage.getItem("splitxl-installation")??crypto.randomUUID()})
+      navigate("/dashboard",{replace:true});return
+    }
     // Restore the prior session by creating/loading the account
     const user = await createGuestUser(lastAccount.displayName)
     setUser({ ...user, accountId: lastAccount.accountId })
@@ -222,7 +229,9 @@ export function LoginPage() {
               <ActionTrash2 /> {isDeleting ? "Deleting…" : "Delete Without Export"}
             </Button>
           </CardContent>
-          <LoginHomeLink />
+          <div className="px-6 pb-4"><Button variant="outline" className="w-full" onClick={()=>setCloudOpen(true)}><CloudIcon />Sign in or create cloud account</Button></div>
+      <CloudLoginDialog open={cloudOpen} onClose={()=>setCloudOpen(false)} localId={lastAccount?.mode!=="cloud"?lastAccount?.accountId:undefined} onSuccess={()=>{setCloudOpen(false);navigate("/settings#account-sync",{replace:true})}} />
+      <LoginHomeLink />
         </Card>
       </div>
     );
@@ -282,7 +291,9 @@ export function LoginPage() {
               onChange={handleImportFile}
             />
           </CardContent>
-          <LoginHomeLink />
+          <div className="px-6 pb-4"><Button variant="outline" className="w-full" onClick={()=>setCloudOpen(true)}><CloudIcon />Sign in or create cloud account</Button></div>
+      <CloudLoginDialog open={cloudOpen} onClose={()=>setCloudOpen(false)} localId={lastAccount?.mode!=="cloud"?lastAccount?.accountId:undefined} onSuccess={()=>{setCloudOpen(false);navigate("/settings#account-sync",{replace:true})}} />
+      <LoginHomeLink />
         </Card>
       </div>
     );
@@ -340,7 +351,9 @@ export function LoginPage() {
             )}
           </form>
         </CardContent>
-        <LoginHomeLink />
+        <div className="px-6 pb-4"><Button variant="outline" className="w-full" onClick={()=>setCloudOpen(true)}><CloudIcon />Sign in or create cloud account</Button></div>
+      <CloudLoginDialog open={cloudOpen} onClose={()=>setCloudOpen(false)} localId={lastAccount?.mode!=="cloud"?lastAccount?.accountId:undefined} onSuccess={()=>{setCloudOpen(false);navigate("/settings#account-sync",{replace:true})}} />
+      <LoginHomeLink />
       </Card>
     </div>
   );
