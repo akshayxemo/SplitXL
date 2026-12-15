@@ -25,7 +25,7 @@ import {
 } from "./validation.js"
 import { isTripRepayment } from "../src/lib/member-payments.js"
 import { validateVaultLedger } from "../src/features/vaults/vault-ledger.js"
-import type { Vault, VaultMember, VaultEntry, Transaction } from "../src/lib/db.js"
+import type { Vault, VaultMember, VaultEntry, Transaction } from "../src/lib/domain-types.js"
 
 function validateSavings(vault: Vault, members: VaultMember[], entries: VaultEntry[]) {
   try {

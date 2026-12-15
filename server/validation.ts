@@ -7,7 +7,7 @@ import {
   validateSplitData,
   simplifyDebts
 } from "../src/lib/settlement.js"
-import type { Transaction, GroupMember } from "../src/lib/db.js"
+import type { Transaction, GroupMember } from "../src/lib/domain-types.js"
 import { isTripRepayment } from "../src/lib/member-payments.js"
 
 const id = z

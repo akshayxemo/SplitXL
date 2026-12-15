@@ -1,4 +1,4 @@
-import type { Transaction } from "./db"
+import type { Transaction } from "./domain-types.js"
 
 /** Legacy trip records used this fixed title before paymentPhase was persisted. */
 export function isTripRepayment(transaction: Transaction): boolean {

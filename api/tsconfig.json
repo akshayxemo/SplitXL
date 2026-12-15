@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.server.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "strict": true
+  },
+  "include": ["cloud.ts"]
+}

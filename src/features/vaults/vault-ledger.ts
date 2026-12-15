@@ -1,4 +1,4 @@
-import type { VaultEntry, VaultMember, Vault } from "@/lib/db"
+import type { VaultEntry, VaultMember, Vault } from "../../lib/domain-types.js"
 
 export function positivePaise(value: number) {
   if (!Number.isSafeInteger(value) || value <= 0) throw new Error("Enter a positive amount with no more than two decimal places.")
