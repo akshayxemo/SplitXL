@@ -21,7 +21,18 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 - **Personal expenses:** keep individual purchases separate, with categories, notes, per-expense budgets, and compact filters.
 - **Readable reports:** export branded personal or split PDFs with clear report headings, member summaries, repayment/advance credit, balance calculations, chronological records, notes, and saved shares. Internal record IDs are omitted. Filenames include the subject and generation timestamp.
 - **Local backups:** export and restore JSON backups; export personal expenses and savings ledgers as CSV. PDF and CSV reports are separate from restorable JSON backups.
+- **Optional cloud accounts:** use verified Google or email sign-in, choose private data to sync, and connect with registered friends by email, account ID or QR. Invite accepted friends separately to collaborate on a split; named members still work offline. See [account and sync setup](docs/cloud-setup.md).
 - **Offline use:** use the app after its first successful load and caching. Install it as a PWA, choose light/dark/system appearance, and update through an in-app prompt.
+
+## Accounts and offline sync
+
+Existing users keep their offline workspace after updating. Choose **Continue offline**, or open **Settings → Account & Sync** to sign in and select uploads. A local recovery snapshot is created before migration; download the offered JSON backup as well. Nothing is shared automatically. Savings goals and personal expenses stay private.
+
+The owner must publish a split and enable collaboration before inviting a connected friend into an existing member slot. Invitation acceptance grants access. Participants can add expenses, refunds and trip repayments, and correct their own entries; the owner manages members and final settlement. Turning collaboration off retains read access. Removing a participant revokes future server access; downloaded copies cannot be recalled.
+
+Sync status shows pending work, conflicts, storage limits, last success and retry controls. Financial edit conflicts require a choice; rejected offline drafts remain recoverable. The per-owner application allowance is **5 MB or 5,000 financial entries**. When full, keep tracking locally and export/clean up cloud data in Account & Sync. These limits do not guarantee unlimited free hosting: Firebase's project-wide request/storage quotas apply separately. Deleting records does not reset daily request quotas.
+
+Firebase project configuration is required before cloud accounts work in a deployment. Guest use works without Firebase settings. Follow [cloud setup and release verification](docs/cloud-setup.md).
 
 ## A typical split
 
@@ -51,15 +62,15 @@ Updates need an internet connection. Offline use needs a previously cached app. 
 
 ## Data and privacy
 
-Expense records are stored locally in IndexedDB on the current browser and website address. There is no cloud ledger synchronization, server login, or money transfer: payment entries record money already exchanged.
+Expense records are stored locally in IndexedDB on the current browser and website address. **Guest mode is device-only**. Optional verified accounts can synchronize selected data through Firebase Authentication, authenticated Vercel endpoints and Firestore. No bank is connected and no money is transferred: payment entries record money already exchanged.
 
-Switching devices, browsers, or website addresses does not move records automatically. Keep a JSON backup before moving or clearing browser storage. Reports contain the currently saved records; deleted records and earlier edited versions cannot be reconstructed. Former members remain part of historical balances, and uncertain legacy allocations are flagged for review.
+Guest records do not move between devices automatically. Cloud accounts restore selected, confirmed cloud records after sign-in; unsynced drafts remain on their original device. Keep a JSON backup before moving or clearing browser storage. Reports contain the currently saved records; deleted records and earlier edited versions cannot be reconstructed. Former members remain part of historical balances, and uncertain legacy allocations are flagged for review.
 
 The app includes Vercel Analytics. To measure actual app use, filter the Vercel Analytics dashboard to `/dashboard` and use the Visitors metric plus the Devices panel. These are anonymous visitor estimates, not identified people or a permanent device census. See [usage analytics](docs/usage-analytics.md) and the [architecture guide](docs/architecture.md).
 
 ## Run locally
 
-Requires Node.js supported by the Vite version in `package.json` and npm.
+Requires Node.js 24.12 or newer in the Node 24 line, and npm.
 
 ```sh
 git clone https://github.com/akshayxemo/SplitXL.git
@@ -79,7 +90,7 @@ Use the production preview for service-worker and offline verification. Developm
 
 ## Built with
 
-React, TypeScript, Vite, Tailwind CSS, Base UI/Radix controls, Dexie, Zustand, React Router, Recharts, React PDF, Zod, date-fns, Lucide, and vite-plugin-pwa/Workbox.
+React, TypeScript, Vite, Tailwind CSS, Base UI/Radix controls, Dexie, Zustand, Firebase Authentication/Firestore, React Router, Recharts, React PDF, Zod, date-fns, Lucide, QRCode/ZXing, and vite-plugin-pwa/Workbox.
 
 Amounts are stored as integer paise. Expenses retain their allocated shares so membership changes do not redistribute history. Debt suggestions use a greedy simplification algorithm; they do not guarantee the globally smallest number of payments.
 
@@ -102,7 +113,7 @@ public/           App icons, favicon, and editable brand mark
 docs/             Architecture, user guides, and README screenshots
 ```
 
-The UI calls shared expense spaces **Splits**. Internal `Group` names and `/groups` routes remain for compatibility. The current database schema is version 7 and JSON export format is version 4.
+The UI calls shared expense spaces **Splits**. Internal `Group` names and `/groups` routes remain for compatibility. The current database schema is version 8 and JSON export format is version 5.
 
 The editable logo source is `public/brand-mark.svg`. Favicon files use versioned names so browsers can pick up refreshed artwork. The README screenshot is captured from the running app with fictional data; keep it in `docs/images/` when refreshing the UI.
 
