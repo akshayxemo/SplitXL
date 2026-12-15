@@ -1,3 +1,4 @@
+import { readCloudResponse } from "./response"
 import { CloudError } from "./protocol"
 import { getCloudActor } from "./context"
 import { restoredCloudUser } from "./firebase"
@@ -25,12 +26,5 @@ export async function cloudRequest<T>(
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000)
   })
-  const data = await response.json()
-  if (!response.ok)
-    throw new CloudError(
-      data.code ?? "server",
-      data.message ?? "Cloud sync is temporarily unavailable.",
-      data.details
-    )
-  return data as T
+  return readCloudResponse<T>(response)
 }
