@@ -31,14 +31,14 @@ import {
 } from "@/lib/cloud/migration"
 import { retryCloudSync, removeCloudSpace, resolveOperation } from "@/lib/cloud/sync"
 import { cloudRequest } from "@/lib/cloud/transport"
-import { CLOUD_BYTES, CLOUD_ENTRIES, type Usage, type SyncSpace } from "@/lib/cloud/protocol"
+import { CLOUD_BYTES, type Usage, type SyncSpace } from "@/lib/cloud/protocol"
 import { downloadExport, exportAccountData } from "@/lib/export-import"
 import { CloudLoginDialog } from "./CloudLoginDialog"
 import { AccountQRDialog } from "./IdentityDialog"
 import { SpaceSyncBadge } from "./SyncStatus"
 import { disconnectCloudSession } from "@/lib/cloud/accounts"
 
-export function AccountSyncPanel() {
+export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean }) {
   const user = useAuthStore((s) => s.user)!,
     navigate = useNavigate()
   const binding = useLiveQuery(() => db.accountBindings.get(user.accountId), [user.accountId])
@@ -65,7 +65,7 @@ export function AccountSyncPanel() {
   )
   const [login, setLogin] = useState(false),
     [qr, setQR] = useState(() =>
-      Boolean(user.remoteUid && !localStorage.getItem(`splitxl-qr-welcome:${user.remoteUid}`))
+      Boolean(!dangerZone && user.remoteUid && !localStorage.getItem(`splitxl-qr-welcome:${user.remoteUid}`))
     ),
     [choices, setChoices] = useState<MigrationChoice[] | null>(null),
     [selected, setSelected] = useState<string[]>([]),
@@ -123,16 +123,17 @@ export function AccountSyncPanel() {
   async function backup() {
     downloadExport(await exportAccountData(user.accountId))
   }
+  if (dangerZone && user.mode !== "cloud" && !backups?.length) return null
   return (
-    <Card id="account-sync">
-      <CardHeader>
+    <Card id={dangerZone ? "cloud-recovery" : "account-sync"} className={dangerZone ? "border-0 bg-transparent shadow-none ring-0" : undefined}>
+      {!dangerZone && <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Cloud className="size-5" />
           Account & Sync
         </CardTitle>
-      </CardHeader>
+      </CardHeader>}
       <CardContent className="space-y-5">
-        {user.mode !== "cloud" ? (
+        {!dangerZone && (user.mode !== "cloud" ? (
           <>
             <p className="text-sm text-muted-foreground">
               You are using a device-only workspace. Everything stays available offline. Create an
@@ -178,8 +179,8 @@ export function AccountSyncPanel() {
                 },
                 {
                   label: "Financial entries",
-                  value: usage ? `${usage.entries.toLocaleString()} / 5,000` : "—",
-                  pct: usage ? usage.entries / CLOUD_ENTRIES : 0
+                  value: usage ? `${usage.entries.toLocaleString()} · no entry cap` : "—",
+                  pct: 0
                 }
               ].map((stat) => (
                 <div key={stat.label} className="rounded-xl border p-4">
@@ -206,7 +207,8 @@ export function AccountSyncPanel() {
               allowance. Archiving does not free cloud storage. Device-only records and generated
               reports do not consume it.
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm"><p className="font-semibold">Choose once, sync automatically</p><p className="mt-1 text-muted-foreground">Sync now checks only spaces you have selected. It does not upload all device data. Choose data to sync first; future changes to selected spaces sync automatically when online. Adding a connected member also selects and shares that split or savings goal after invitation acceptance.</p></div>
+            <div className="flex flex-wrap gap-2 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:h-auto [&>button]:min-h-10">
               <Button
                 disabled={busy}
                 onClick={() =>
@@ -229,10 +231,7 @@ export function AccountSyncPanel() {
                   My QR
                 </Button>
               )}
-              <Button variant="outline" onClick={() => run(backup, "Backup downloaded.")}>
-                <Download />
-                Export backup
-              </Button>
+
             </div>
             <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
               <input
@@ -265,7 +264,7 @@ export function AccountSyncPanel() {
               {outbox?.length ?? 0} pending local changes. Offline changes stay on this device until
               the server confirms them.
             </p>
-            <div className="space-y-3">
+            <div className="max-h-96 space-y-3 overflow-y-auto" aria-label="Selected cloud spaces">
               {spaces?.map((space) => (
                 <div key={space.id} className="space-y-2 rounded-xl border p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -282,9 +281,9 @@ export function AccountSyncPanel() {
                     <p className="text-sm text-amber-800 dark:text-amber-200">{space.error}</p>
                   )}
                   {space.enabled && space.role === "owner" && (
-                    <Button variant="outline" size="sm" onClick={() => setRemove(space)}>
+                    <Button variant="outline" size="sm" className="h-auto min-h-10 max-w-full whitespace-normal text-left" onClick={() => setRemove(space)}>
                       <HardDrive />
-                      Keep device copy, remove cloud copy
+                      Remove cloud copy
                     </Button>
                   )}
                 </div>
@@ -361,9 +360,12 @@ export function AccountSyncPanel() {
                   </div>
                 </div>
               ))}
+          </>
+        ))}
+        {dangerZone && <>
             {backups?.length ? (
               <div className="space-y-2 border-t pt-4">
-                <p className="text-sm font-semibold">Migration recovery snapshots</p>
+                <p className="text-sm font-semibold">Local recovery before cloud setup</p><p className="text-xs text-muted-foreground">Automatic safety copies made before uploads. Restore only after removing cloud copies. This replaces owned local records with that earlier state.</p>
                 {backups.map((snapshot) => (
                   <div
                     key={snapshot.id}
@@ -372,25 +374,24 @@ export function AccountSyncPanel() {
                     <span>{new Date(snapshot.createdAt).toLocaleString()}</span>
                     <Button size="sm" variant="outline" onClick={() => setRecover(snapshot.id)}>
                       <DatabaseBackup />
-                      Restore local snapshot
+                      Restore pre-upload copy
                     </Button>
                   </div>
                 ))}
               </div>
             ) : null}
-            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
-              <p className="font-semibold text-destructive">Cloud account danger zone</p>
+            {user.mode === "cloud" && <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+              <p className="font-semibold text-destructive">Delete cloud account</p>
               <p className="my-2 text-sm text-muted-foreground">
-                Deleting your cloud account removes its private cloud copies and owned shared splits
+                Deleting your cloud account removes its private cloud copies and owned shared splits and savings goals
                 for every participant. Device copies are kept until separately removed.
               </p>
               <Button variant="destructive" disabled={busy} onClick={() => setDeleteAccount(true)}>
                 <Trash2 />
                 Delete cloud account
               </Button>
-            </div>
-          </>
-        )}
+            </div>}
+        </>}
         {message && (
           <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
             {message}
@@ -449,7 +450,7 @@ export function AccountSyncPanel() {
                 Refresh selection
               </Button>
             </div>
-            {choices?.map((choice) => (
+            <div className="max-h-[38vh] space-y-2 overflow-y-auto pr-1" aria-label="Available cloud spaces">{choices?.map((choice) => (
               <label
                 key={choice.id}
                 className="flex items-start gap-3 rounded-xl border p-3 text-sm"
@@ -475,31 +476,29 @@ export function AccountSyncPanel() {
                 </span>
               </label>
             ))}
-            <p className="text-sm">
+            </div><p className="text-sm">
               Selected: {entries} entries · {(bytes / 1_000_000).toFixed(2)} MB estimated. Existing
               cloud use is additional.
             </p>
-            {bytes + (usage?.bytes ?? 0) > CLOUD_BYTES ||
-            entries + (usage?.entries ?? 0) > CLOUD_ENTRIES ? (
+            {bytes + (usage?.bytes ?? 0) > CLOUD_BYTES ? (
               <p className="text-sm text-destructive">
                 Select less data or free cloud space. Nothing will be truncated.
               </p>
             ) : null}
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="grid gap-2 sm:grid-cols-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal">
               <Button
                 variant="outline"
                 disabled={busy}
                 onClick={() => run(backup, "Backup downloaded.")}
               >
                 <Download />
-                Download backup
+                Back up this account
               </Button>
               <Button
                 disabled={
                   busy ||
                   !chosen.length ||
-                  bytes + (usage?.bytes ?? 0) > CLOUD_BYTES ||
-                  entries + (usage?.entries ?? 0) > CLOUD_ENTRIES
+                  bytes + (usage?.bytes ?? 0) > CLOUD_BYTES
                 }
                 onClick={() =>
                   run(async () => {
@@ -571,7 +570,7 @@ export function AccountSyncPanel() {
         >
           <div className="space-y-4 rounded-xl border border-destructive/30 p-4">
             <p className="text-sm">
-              All your owned cloud data and shared splits will be removed. Participants lose server
+              All your owned cloud data, shared splits and savings goals will be removed. Participants lose server
               access. Your local records remain as an offline workspace. Export a backup before
               continuing.
             </p>

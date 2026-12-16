@@ -26,11 +26,11 @@ SplitXL keeps shared expenses clear—from a weekend trip to dinner with friends
 
 ## Accounts and offline sync
 
-Existing users keep their offline workspace after updating. Choose **Continue offline**, or open **Settings → Account & Sync** to sign in and select uploads. A local recovery snapshot is created before migration; download the offered JSON backup as well. Nothing is shared automatically. Savings goals and personal expenses stay private.
+Existing users keep their offline workspace after updating. Choose **Continue offline**, or open **Settings → Account & Sync** to sign in and select uploads. A local recovery snapshot is created before migration; download the offered JSON backup as well. Selecting private uploads does not share them. Personal expenses stay private. Savings goals stay private until you explicitly share them by adding a connected member or using Sharing.
 
 The owner must publish a split and enable collaboration before inviting a connected friend into an existing member slot. Invitation acceptance grants access. Participants can add expenses, refunds and trip repayments, and correct their own entries; the owner manages members and final settlement. Turning collaboration off retains read access. Removing a participant revokes future server access; downloaded copies cannot be recalled.
 
-Sync status shows pending work, conflicts, storage limits, last success and retry controls. Financial edit conflicts require a choice; rejected offline drafts remain recoverable. The per-owner application allowance is **5 MB or 5,000 financial entries**. When full, keep tracking locally and export/clean up cloud data in Account & Sync. These limits do not guarantee unlimited free hosting: Firebase's project-wide request/storage quotas apply separately. Deleting records does not reset daily request quotas.
+Sync status shows pending work, conflicts, storage limits, last success and retry controls. Financial edit conflicts require a choice; rejected offline drafts remain recoverable. The per-owner application allowance is **5 MB of logical data per owner**. When full, keep tracking locally and export/clean up cloud data in Account & Sync. Entry counts are informational: passing 5,000 entries does not stop synchronization while below 5 MB. The allowance does not guarantee unlimited free hosting: Firebase's project-wide request/storage quotas apply separately. Deleting records does not reset daily request quotas.
 
 Firebase project configuration is required before cloud accounts work in a deployment. Guest use works without Firebase settings. Follow [cloud setup and release verification](docs/cloud-setup.md).
 
@@ -46,7 +46,7 @@ Current member and expense counts appear on Home, split cards, and the detail ta
 
 ## Saving with Savings goals
 
-Open **Savings → New savings goal**, name your goal, and set a target. You are added as the first member; add other people from Members using just their names. **Add savings** logs money already saved outside the app, and **Spend savings** records purchases from the shared balance. Spending is blocked when it would overdraw the goal, including at an earlier date.
+Open **Savings → New savings goal**, name your goal, and set a target. You are added as the first member; add other people from Members using just their names, saved contacts or connected accounts. Choosing a connected friend automatically publishes the goal and sends a separate invitation; they must accept to get access. **Add savings** logs money already saved outside the app, and **Spend savings** records purchases from the shared balance. Spending is blocked when it would overdraw the goal, including at an earlier date.
 
 Progress uses the current balance. Reaching the goal does not close the goal; you can keep adding or spending. Member contribution percentages describe deposits, not ownership or debts. Removed members remain in historical activity. Use Savings goal actions to edit, archive/restore, or export CSV/PDF; JSON backups include the full savings history.
 
@@ -122,3 +122,15 @@ The editable logo source is `public/brand-mark.svg`. Favicon files use versioned
 Read [AGENTS.md](AGENTS.md), create a feature branch, keep changes focused, and include relevant verification in your pull request. Do not use real financial records or clear real browser storage during testing.
 
 SplitXL is [MIT licensed](LICENSE). Contributions and [issue reports](https://github.com/akshayxemo/SplitXL/issues) are welcome.
+
+### Friends, invitations and sync indicators
+
+Accepted account connections appear as selectable contacts on both devices. Local contacts, discovered accounts, sent requests and connected accounts have separate labels. Email or QR matching never accepts a friendship automatically. Use Disconnect on a contact card to end its account connection while keeping local history.
+
+The notification bell and Friends badge show incoming friend requests, split/savings invitations and response updates. Mobile More shows a dot when attention is needed. Accept or decline invitations in Friends. Declining softly removes the invited member; existing entries and saved expense allocations remain unchanged, and the owner receives an update. Accepted members see existing history, but acceptance does not redistribute earlier expense shares.
+
+**Sync now checks selected spaces only.** Start with Settings → Account & Sync → Choose data to sync; later edits synchronize automatically online. Adding a connected member explicitly enables sharing and sends an invitation. Participants can add entries and correct only entries they recorded while collaboration is enabled. Savings permissions preserve shared-balance and chronological overdraft checks; savings activity never becomes a split debt.
+
+Split and savings cards show touch-accessible cloud status. Home splits, savings goals, and Friends use compact pagination. Data Export clearly separates a whole-device backup from the selected account’s owned data. Automatic pre-upload recovery copies and cloud/local deletion controls are grouped in Settings’ bottom danger section.
+
+For camera scanning, use HTTPS, allow the site’s camera permission and close other camera apps. SplitXL requests the rear camera. If access is blocked, use Upload QR image or an account ID; the app cannot override a browser or operating-system permission denial.

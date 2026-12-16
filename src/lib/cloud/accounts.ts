@@ -54,7 +54,8 @@ export async function bindSignedInAccount(preferredLocalId?: string) {
     ...profile,
     updatedAt: new Date().toISOString()
   }
-  await db.accountBindings.put(binding)
+  await db.accountBindings.put({ ...binding, notifications: boundElsewhere?.notifications })
+  await db.accounts.update(localId, {email: profile.email, displayName: profile.displayName, updatedAt: binding.updatedAt})
   const user: AuthUser = {
     accountId: localId,
     deviceId: localStorage.getItem("splitxl-installation") ?? crypto.randomUUID(),

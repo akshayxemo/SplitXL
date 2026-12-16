@@ -474,6 +474,8 @@ export async function importAllData(
 
   const normalized = migrateExportToCurrent(payload)
   normalized.data.friends=normalized.data.friends?.map(friend=>({...friend,linkedRemoteUid:undefined,publicId:undefined}))
+  normalized.data.vaultMembers=normalized.data.vaultMembers?.map(m=>({...m,linkedRemoteUid:undefined,linkedFriendId:undefined}))
+  normalized.data.vaultEntries=normalized.data.vaultEntries?.map(e=>({...e,createdByUid:undefined,updatedByUid:undefined}))
   const snapshot = await createDatabaseSnapshot()
 
   try {
@@ -681,10 +683,10 @@ export async function importPrivateWorkspace(payload:ExportPayload):Promise<Auth
         await db.transactions.add({...tx,id:mapped("transaction",tx.id),groupId:mapped("group",tx.groupId),paidByMemberId:mapped("member",tx.paidByMemberId),categoryId:tx.categoryId?mapped("category",tx.categoryId):undefined,allocatedShares:tx.allocatedShares?memberMap(tx.allocatedShares):undefined,splitData,settlementFromMemberId:tx.settlementFromMemberId?mapped("member",tx.settlementFromMemberId):undefined,settlementToMemberId:tx.settlementToMemberId?mapped("member",tx.settlementToMemberId):undefined,refundOfTransactionId:tx.refundOfTransactionId?mapped("transaction",tx.refundOfTransactionId):undefined,createdByUid:undefined,updatedByUid:undefined})
       }
       for(const goal of source.data.vaults??[])await db.vaults.add({...goal,id:mapped("vault",goal.id),ownerAccountId:accountId})
-      for(const member of source.data.vaultMembers??[])await db.vaultMembers.add({...member,id:mapped("vaultMember",member.id),vaultId:mapped("vault",member.vaultId)})
+      for(const member of source.data.vaultMembers??[])await db.vaultMembers.add({...member,id:mapped("vaultMember",member.id),vaultId:mapped("vault",member.vaultId),linkedRemoteUid:undefined,linkedFriendId:undefined})
       // Keep a common prefix to preserve deterministic ordering for tied savings entries.
       const prefix=crypto.randomUUID()+"-"
-      for(const entry of source.data.vaultEntries??[])await db.vaultEntries.add({...entry,id:prefix+entry.id,vaultId:mapped("vault",entry.vaultId),memberId:mapped("vaultMember",entry.memberId)})
+      for(const entry of source.data.vaultEntries??[])await db.vaultEntries.add({...entry,id:prefix+entry.id,vaultId:mapped("vault",entry.vaultId),memberId:mapped("vaultMember",entry.memberId),createdByUid:undefined,updatedByUid:undefined})
       await db.settings.put({id:accountId,updatedAt:now})
     })
     const integrity=await validateDatabaseIntegrity()

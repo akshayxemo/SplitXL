@@ -2,11 +2,11 @@
 
 ## Automated checks
 
-The final implementation run passed **214 tests across 36 files**, including Auth/Firestore emulator integration, plus ESLint and the production build. The build still reports large vendor chunks and an outdated Browserslist dataset.
+The 2026-12-16 run passed **226 regular tests across 38 files**, with the four emulator-only tests skipped in that run. All **4 Auth/Firestore emulator tests** passed separately, including shared Savings consent and participant authorship. ESLint, both server type configurations, native server startup, and the production build passed. The build still reports large vendor chunks and an outdated Browserslist dataset.
 
 Coverage includes guest writes without outbox activity; atomic local writes/queue rollback; separate account queues; browser-local identity mapping; first-download collisions; acknowledgement/cursor races; resumable uploads after a lost acknowledgement; account-scoped migration; schema-seven upgrades; backup authority stripping and internal rollback; integer shares and advances; final payment protections; concurrent savings spending and historical corrections; quotas and cleanup; friend consent, separate split invitations, participant edit ownership and removal; actual Firebase tokens, direct-client rules and real Firestore transaction conflicts. Existing financial, export and savings tests remain in the full suite.
 
-An earlier run concurrent with another full test process hit the existing category dialog test's fixed-delay timing assertion. The final full run passed. No application behavior was changed to accommodate that timing assertion.
+An earlier run concurrent with another full test process hit the existing category dialog test's fixed-delay timing assertion. The final full run passed. The category dialog test now waits for its asynchronous state rather than relying on a fixed delay.
 
 ## Browser checks performed
 
@@ -24,8 +24,23 @@ The new-device flow exposed duplicate unused default categories. Sync now remove
 
 ## Before merging or enabling cloud accounts
 
-Follow [cloud setup](cloud-setup.md). No production Firebase project, credentials, OAuth domain, email-delivery configuration or deployed preview was available during implementation. Production Google sign-in, verification/reset email delivery, deployed indexes and physical mobile scanning remain release checks. Main was not merged or deployed by this implementation task.
+Follow [cloud setup](cloud-setup.md). A configured Firebase/Vercel preview was available in the later verification phase: Google sign-in, selected migration, independent Chrome restoration and bidirectional personal-expense sync were verified. A synthetic expense was changed to INR 67.89 in Chrome, received by the original browser, changed back to INR 56.78 there, and received again by Chrome; reload retained one record and Synced status on both. The new social/Savings fixes described below were checked locally against emulators, not against two real production identities. Verification/reset email delivery and physical mobile camera capture remain release checks. Main was not merged or deployed by this task.
 
 A shared split cached for another local account on the same browser origin is deliberately not adopted. Use separate browser profiles for different people; Account & Sync explains this restriction. Private account queues remain isolated. This is a limitation relative to seamless same-browser switching for collaborators.
 
 `npm audit --omit=dev` is not clean. It includes pre-existing tool dependencies classified under production (notably shadcn's MCP/Express tree) and a moderate advisory through Firebase's unused Crashlytics module. The application/server Zod dependency was updated to a patched release; a separate nested tool copy is still reported. Do not treat successful functional checks as a clean dependency-security audit. Review the dependency tree before production rollout; no broad forced dependency upgrade was applied.
+
+## Social, Savings and layout fixes — 2026-12-16
+
+Regression coverage includes sender-side contact creation, repeat/concurrent refreshes without duplicates, preserved notes, accepted/declined notifications, savings invitations, owner-only settings, participant author checks, reinstated-member fresh consent, declined invitations in archived splits and savings goals, preserved historical shares, no 5,000-entry cutoff below 5 MB, and offline-copy backup authority stripping.
+
+Using disposable Auth/Firestore accounts on independent localhost/127.0.0.1 origins, browser checks verified:
+
+- Verified email/name populated in Settings, with sign-in email read-only and local profile fields distinguished.
+- Notification bell, Friends badge, and mobile More indication for an incoming request; acceptance created selectable contacts on recipient and sender.
+- Mobile upload-selection sheet at 390px had no horizontal overflow; both action buttons fit. Scope text explains selection and automatic sync.
+- Adding a connected member to a previously device-only savings goal published it, enabled collaboration and delivered a separate invitation. Before acceptance, the peer had no space access.
+- Peer accepted, saw the goal in Savings, recorded INR 12.34 under their member, and the owner received it automatically. Participant screens hid owner membership/settings/deletion controls.
+- Mobile dark-theme guest Savings, card status details and nested date Apply preserved the parent entry draft. A cached production preview reloaded with the origin server stopped; a new INR 1.23 deposit persisted through another reload (balance INR 58.01).
+
+Camera startup now uses explicit rear-camera constraints, autoplay/muted/inline video, stream cleanup and permission-specific guidance. QR-image upload and account-ID fallback are implemented. The browser automation file-chooser attempt stalled before an image could be selected, so image decoding and physical-phone capture are **not claimed as verified**. No live user data was cleared for these checks.

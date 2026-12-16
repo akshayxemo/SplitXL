@@ -123,14 +123,14 @@ export function installSyncMiddleware(db: Dexie) {
                 if (space.role !== "owner") {
                   if (
                     !space.collaborative ||
-                    name !== "transactions" ||
+                    !["transactions", "vaultEntries"].includes(name) ||
                     (old && old.createdByUid !== actor.uid)
                   )
                     throw new Error(
                       "Only the owner can make this change. Participants may correct their own entries while collaboration is on."
                     )
                 }
-                if (values[i] && name === "transactions") {
+                if (values[i] && ["transactions", "vaultEntries"].includes(name)) {
                   values[i]!.createdByUid = old?.createdByUid ?? actor.uid
                   values[i]!.updatedByUid = actor.uid
                 }

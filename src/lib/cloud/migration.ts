@@ -98,7 +98,7 @@ export async function migrationChoices(
     ])
     add("savings", vault.id, vault.name, [
       change("vaults", vault),
-      ...members.map((m) => change("vaultMembers", m)),
+      ...members.map((m) => change("vaultMembers", m.isCreator && getCloudActor() ? { ...m, linkedRemoteUid: getCloudActor()!.uid } : m)),
       ...entries.map((e) => change("vaultEntries", e))
     ])
   }

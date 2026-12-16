@@ -8,7 +8,7 @@ import { formatINR } from "@/lib/money"
 import { formatDateTime } from "@/components/DateTimePickerModal"
 import { orderedEntries } from "./vault-ledger"
 
-export function VaultTimeline({entries,members,readOnly,onEdit,onDelete}:{entries:VaultEntry[];members:VaultMember[];readOnly:boolean;onEdit:(entry:VaultEntry)=>void;onDelete:(entry:VaultEntry)=>void}) {
+export function VaultTimeline({entries,members,readOnly,canEdit,onEdit,onDelete}:{entries:VaultEntry[];members:VaultMember[];readOnly:boolean;canEdit?:(entry:VaultEntry)=>boolean;onEdit:(entry:VaultEntry)=>void;onDelete:(entry:VaultEntry)=>void}) {
   const [expandedId,setExpandedId]=useState<string>()
   return <div className="space-y-3">{orderedEntries(entries).reverse().map(entry=>{
     const expanded=expandedId===entry.id,deposit=entry.type==="deposit"
@@ -20,7 +20,7 @@ export function VaultTimeline({entries,members,readOnly,onEdit,onDelete}:{entrie
         </button>
         <div className="flex items-center gap-2"><Badge className={deposit?"border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200":undefined}>{deposit?"Savings":"Spending"} · {formatINR(entry.amountPaise)}</Badge><Button variant="ghost" size="icon-sm" aria-label={expanded?"Collapse activity":"Expand activity"} onClick={()=>setExpandedId(expanded?undefined:entry.id)}>{expanded?<ChevronUp className="size-4"/>:<ChevronDown className="size-4"/>}</Button></div>
       </div>
-      {expanded&&<div className="mt-4 space-y-2 border-t border-border pt-4 text-sm"><p><span className="text-muted-foreground">Type:</span> {deposit?"Savings added":"Savings spent"}</p>{entry.notes&&<p className="whitespace-pre-wrap break-words"><span className="text-muted-foreground">Notes:</span> {entry.notes}</p>}<p><span className="text-muted-foreground">Date & time:</span> {formatDateTime(entry.transactionDateTime)}</p>{!readOnly&&<div className="flex gap-2 pt-2"><Button variant="outline" size="sm" onClick={()=>onEdit(entry)}><Pencil className="size-4"/>Edit</Button><Button variant="destructive" size="sm" onClick={()=>onDelete(entry)}><Trash2 className="size-4"/>Delete</Button></div>}</div>}
+      {expanded&&<div className="mt-4 space-y-2 border-t border-border pt-4 text-sm"><p><span className="text-muted-foreground">Type:</span> {deposit?"Savings added":"Savings spent"}</p>{entry.notes&&<p className="whitespace-pre-wrap break-words"><span className="text-muted-foreground">Notes:</span> {entry.notes}</p>}<p><span className="text-muted-foreground">Date & time:</span> {formatDateTime(entry.transactionDateTime)}</p>{!readOnly&&(canEdit?.(entry)??true)&&<div className="flex gap-2 pt-2"><Button variant="outline" size="sm" onClick={()=>onEdit(entry)}><Pencil className="size-4"/>Edit</Button><Button variant="destructive" size="sm" onClick={()=>onDelete(entry)}><Trash2 className="size-4"/>Delete</Button></div>}</div>}
     </CardContent></Card>
   })}</div>
 }

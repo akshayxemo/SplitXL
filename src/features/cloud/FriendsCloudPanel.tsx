@@ -1,3 +1,4 @@
+import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Check, RefreshCw, Search, UserPlus, X, UserRoundCheck } from "lucide-react"
@@ -14,7 +15,7 @@ import { IdentityDialog } from "./IdentityDialog"
 
 export function FriendAccountAction({ friend }: { friend: Friend }) {
   const user = useAuthStore((s) => s.user),
-    [open, setOpen] = useState(false)
+    [open, setOpen] = useState(false), [remove,setRemove] = useState(false), [error,setError] = useState("")
   const connection = useLiveQuery(
     () =>
       user?.mode === "cloud"
@@ -34,7 +35,7 @@ export function FriendAccountAction({ friend }: { friend: Friend }) {
         className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold ${connected ? "border-emerald-500/30 text-emerald-800 dark:text-emerald-200" : "text-muted-foreground"}`}
       >
         {connected && <UserRoundCheck className="size-3" />}
-        {connected ? "Connected account" : pending ? "Request sent" : "Local contact"}
+        {connected ? "Connected account" : pending ? "Request sent" : friend.publicId ? "Account found" : "Local contact"}
       </span>
       {user?.mode === "cloud" && !connected && !pending && (
         <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
@@ -42,6 +43,9 @@ export function FriendAccountAction({ friend }: { friend: Friend }) {
           {friend.email ? "Check for account" : "Link an account"}
         </Button>
       )}
+      {connected&&<Button variant="outline" size="sm" onClick={()=>setRemove(true)}><X/>Disconnect</Button>}
+      {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+      <ConfirmationModal open={remove} onOpenChange={setRemove} title="Disconnect this friend?" description="Keeps the local contact, notes and historical entries. Existing shared-space invitations and membership are separate." confirmLabel="Disconnect" onConfirm={async()=>{try{if(connection)await respondFriend(connection,"unfriend")}catch(e){setError(e instanceof Error?e.message:"Could not disconnect.");throw e}}}/>
       <IdentityDialog
         open={open}
         onClose={() => setOpen(false)}
@@ -111,7 +115,7 @@ export function FriendsCloudPanel() {
   return (
     <Card size="sm">
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
-        <CardTitle>Connected friends & invitations</CardTitle>
+        <CardTitle>Requests & invitations</CardTitle>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={busy} onClick={() => run(refresh)}>
             <RefreshCw />
@@ -123,7 +127,7 @@ export function FriendsCloudPanel() {
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="max-h-[32rem] space-y-3 overflow-y-auto">
         {requests.length === 0 && !invitations.some((i) => i.status === "pending") && (
           <p className="text-sm text-muted-foreground">
             No pending requests. Finding an account never shares your expense history.
@@ -202,7 +206,7 @@ export function FriendsCloudPanel() {
             >
               <p className="font-semibold">{invitation.name}</p>
               <p className="text-sm text-muted-foreground">
-                {invitation.from} invited you to view this split's full history and participate when
+                {invitation.from} invited you to view this {invitation.kind === "savings" ? "savings goal’s" : "split’s"} full history and participate when
                 collaboration is on.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -218,7 +222,7 @@ export function FriendsCloudPanel() {
                   }
                 >
                   <Check />
-                  Accept split invitation
+                  Accept invitation
                 </Button>
                 <Button
                   size="sm"
@@ -240,30 +244,7 @@ export function FriendsCloudPanel() {
               </div>
             </div>
           ))}
-        {connections
-          ?.filter((c) => c.status === "accepted")
-          .map((c) => (
-            <div
-              key={c.id}
-              className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm"
-            >
-              <p>
-                <span className="font-semibold">{c.displayName}</span>
-                <span className="ml-2 text-xs text-emerald-700 dark:text-emerald-300">
-                  Connected
-                </span>
-              </p>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => run(() => response(c, "unfriend"))}
-              >
-                <X />
-                Unfriend
-              </Button>
-            </div>
-          ))}
+        <p className="text-xs text-muted-foreground">Accepted accounts appear in your friends list below, ready to select as members. Disconnect an account from its contact card; historical entries remain.</p>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

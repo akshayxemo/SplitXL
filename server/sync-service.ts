@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto"
 import {
   CLOUD_BYTES,
-  CLOUD_ENTRIES,
   CloudError,
   dataBytes,
   financialTable,
@@ -44,7 +43,7 @@ const zeroUsage = (): Usage => ({
   bytes: 0,
   entries: 0,
   byteLimit: CLOUD_BYTES,
-  entryLimit: CLOUD_ENTRIES
+  entryLimit: null
 })
 const requireOwner = (head: CloudHead, uid: string) => {
   if (head.ownerUid !== uid) throw new CloudError("forbidden", "Only the split owner can do this.")
@@ -71,7 +70,8 @@ export async function applyChanges(
   tx: StoreTransaction,
   head: CloudHead,
   op: CloudOperation,
-  uid: string
+  uid: string,
+  invitationDeclineMemberId?: string
 ) {
   readable(head, uid)
   if (op.epoch !== head.epoch)
@@ -123,7 +123,7 @@ export async function applyChanges(
     if (
       !owner &&
       !dependentCategory &&
-      (change.table !== "transactions" || (old?.data && old.data.createdByUid !== uid))
+      (!["transactions", "vaultEntries"].includes(change.table) || (old?.data && old.data.createdByUid !== uid))
     )
       throw new CloudError("forbidden", "Participants may only correct entries they created.")
     if (old?.data && data && data.createdAt !== old.data.createdAt)
@@ -165,13 +165,13 @@ export async function applyChanges(
     }
     if (change.table === "friends" && data?.linkedRemoteUid)
       await connected(tx, uid, String(data.linkedRemoteUid))
-    if (change.table === "groupMembers") {
+    if (change.table === "groupMembers" || change.table === "vaultMembers") {
       if (!owner) throw new CloudError("forbidden", "Only the owner manages members.")
-      if (!op.bootstrap && currentGroup && currentGroup.status !== "active")
+      if (!op.bootstrap && currentGroup && currentGroup.status !== "active" && change.id !== invitationDeclineMemberId)
         throw new CloudError("locked", "Members cannot change in a locked split.")
       if (!data && before)
         throw new CloudError("invalid", "Remove a member softly to preserve history.")
-      if (data?.linkedRemoteUid && data.linkedRemoteUid !== head.ownerUid)
+      if (data?.linkedRemoteUid && data.linkedRemoteUid !== head.ownerUid && data.linkedRemoteUid !== before?.linkedRemoteUid)
         await connected(tx, uid, String(data.linkedRemoteUid))
       if (before?.linkedRemoteUid && data?.linkedRemoteUid !== before.linkedRemoteUid)
         throw new CloudError(
@@ -191,7 +191,7 @@ export async function applyChanges(
       if (data) {
         head.members[change.id] = {
           id: data.id,
-          groupId: data.groupId,
+          ...(head.kind === "group" ? {groupId: data.groupId} : {vaultId: data.vaultId}),
           displayName: data.displayName,
           isActive: data.isActive,
           linkedAccountId: data.linkedAccountId,
@@ -206,6 +206,10 @@ export async function applyChanges(
       }
       if (Object.keys(head.members).length > 200)
         throw new CloudError("invalid", "A synced split supports up to 200 historical members.")
+    }
+    if (change.table === "vaultEntries" && data) {
+      data.createdByUid = before?.createdByUid ?? uid
+      data.updatedByUid = uid
     }
     if (change.table === "transactions") {
       const effectiveGroup = op.bootstrap ? group : (currentGroup ?? group)
@@ -351,7 +355,7 @@ export async function applyChanges(
       }
     if (op.changes.some((c) => c.table === "vaultMembers" && c.data === null))
       throw new CloudError("invalid", "Remove savings members softly to preserve history.")
-    if (!op.bootstrap && oldVault?.isArchived && op.changes.some((c) => c.table !== "vaults"))
+    if (!op.bootstrap && oldVault?.isArchived && op.changes.some((c) => c.table !== "vaults" && c.id !== invitationDeclineMemberId))
       throw new CloudError("locked", "Restore this savings goal before editing its ledger.")
     if (vault && (!op.bootstrap || head.ready))
       validateSavings(
@@ -370,11 +374,10 @@ export async function applyChanges(
     bytes: Math.max(0, usage.bytes + bytesDelta),
     entries: Math.max(0, usage.entries + entriesDelta),
     byteLimit: CLOUD_BYTES,
-    entryLimit: CLOUD_ENTRIES
+    entryLimit: null
   }
   if (
-    (nextUsage.bytes > CLOUD_BYTES || nextUsage.entries > CLOUD_ENTRIES) &&
-    (bytesDelta > 0 || entriesDelta > 0)
+    nextUsage.bytes > CLOUD_BYTES && bytesDelta > 0
   )
     throw new CloudError(
       "full",

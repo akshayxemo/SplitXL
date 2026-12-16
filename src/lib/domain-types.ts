@@ -10,6 +10,8 @@ export interface Vault {
   updatedAt: string
 }
 export interface VaultMember {
+  linkedRemoteUid?: string
+  linkedFriendId?: string
   id: string
   vaultId: string
   displayName: string
@@ -19,6 +21,8 @@ export interface VaultMember {
   updatedAt: string
 }
 export interface VaultEntry {
+  createdByUid?: string
+  updatedByUid?: string
   id: string
   vaultId: string
   memberId: string

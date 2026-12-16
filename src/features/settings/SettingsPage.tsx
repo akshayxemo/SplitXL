@@ -21,6 +21,7 @@ import {
   buildImportPreview,
   downloadExport,
   exportAllData,
+  exportAccountData,
   exportExpensesCsv,
   importAllData,
   importPrivateWorkspace,
@@ -34,6 +35,7 @@ import { getAccount } from "@/features/accounts/accounts.db"
 export function SettingsPage() {
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
+  const binding=useLiveQuery(()=>db.accountBindings.get(accountId),[accountId])
   const cloudImport=useLiveQuery(async()=>user.mode==="cloud"||Boolean(await db.syncSpaces.filter(space=>space.enabled).count()),[user.mode])??user.mode==="cloud"
   const setUser = useAuthStore((s) => s.setUser)
   const logout = useAuthStore((s) => s.logout)
@@ -55,10 +57,11 @@ export function SettingsPage() {
 
   useEffect(() => {
     void getAccount(accountId).then((acc) => {
-      if (acc?.email) setEmail(acc.email)
-      if (acc?.phone) setPhone(acc.phone)
+      setEmail(user.mode === "cloud" ? binding?.email ?? user.email ?? acc?.email ?? "" : acc?.email ?? "")
+      setPhone(acc?.phone ?? "")
+      setDisplayName(acc?.displayName ?? user.displayName)
     })
-  }, [accountId])
+  }, [accountId, binding?.email, user.mode, user.email, user.displayName])
 
   async function handleExportJson() {
     const account = await getAccount(accountId)
@@ -155,22 +158,22 @@ export function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Account</CardTitle>
-          <CardDescription>Local account profile</CardDescription>
+          <CardDescription>{user.mode === "cloud" ? "Display name and phone are editable profile details. Your verified sign-in email is managed by your cloud account." : "Local account profile"}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSaveProfile} className="space-y-3">
             <div>
-              <Label>Display Name</Label>
-              <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+              <Label htmlFor="profile-name">Display name</Label>
+              <Input id="profile-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>Email (optional)</Label>
-                <Input value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Label htmlFor="profile-email">{user.mode === "cloud" ? "Verified sign-in email" : "Email (optional)"}</Label>
+                <Input id="profile-email" readOnly={user.mode === "cloud"} value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <div>
-                <Label>Phone (optional)</Label>
-                <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <Label htmlFor="profile-phone">Phone (optional)</Label>
+                <Input id="profile-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
               </div>
             </div>
             <p className="text-xs text-muted-foreground">Account ID: {accountId}</p>
@@ -197,16 +200,17 @@ export function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Data Export</CardTitle>
-          <CardDescription>Download your complete account data</CardDescription>
+          <CardDescription>Whole device includes every local account and cached history. This account includes only owned records and dependencies. Neither backup contains sign-in secrets or grants shared access.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           <Button onClick={handleExportJson}>
             <Download className="size-4" />
-            Export JSON
+            Back up whole device
           </Button>
+          <Button variant="outline" onClick={async()=>{downloadExport(await exportAccountData(accountId));setMessage("Account backup downloaded.")}}><Download className="size-4"/>Back up this account</Button>
           <Button variant="outline" onClick={handleExportCsv}>
             <Download className="size-4" />
-            Export Expenses CSV
+            Personal expenses CSV
           </Button>
         </CardContent>
       </Card>
@@ -235,12 +239,14 @@ export function SettingsPage() {
           <CardTitle className="flex items-center gap-2 text-destructive"><TriangleAlert className="size-5 shrink-0" /> Danger Zone</CardTitle>
           <CardDescription>Deleting your account permanently removes its local data from this device. Export a backup before continuing.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
+        <CardContent className="space-y-5">
+          <AccountSyncPanel dangerZone />
+          <div className="space-y-2 border-t pt-4"><p className="font-semibold">Delete local workspace</p><p className="text-sm text-muted-foreground">Deletes this account’s device data only. Remove cloud copies first if you want them deleted too.</p>
           <Button variant="destructive" onClick={() => { setDeleteStep("choose"); setShowDeleteModal(true) }}>
             <Trash2 className="size-4" />
-            Delete Account
+            Delete local workspace
           </Button>
-          <ConfirmationModal
+          </div><ConfirmationModal
             open={showDeleteModal && deleteStep === "choose"}
             onOpenChange={setShowDeleteModal}
             title="Delete your account?"

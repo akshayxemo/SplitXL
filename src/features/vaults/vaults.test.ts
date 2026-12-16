@@ -3,7 +3,7 @@ import Dexie from "dexie"
 import { db, type VaultEntry } from "@/lib/db"
 import { createVault, saveVaultEntry, saveVaultMember, deleteVaultEntry, setVaultArchived, updateVault, deleteVault } from "./vaults.db"
 import { memberTotals, monthlyTotals, vaultTotals } from "./vault-ledger"
-import { exportAllData, importAllData, parseImportFile } from "@/lib/export-import"
+import { exportAllData, importAllData, importPrivateWorkspace, parseImportFile } from "@/lib/export-import"
 import { createDatabaseSnapshot, validateDatabaseIntegrity } from "@/lib/db-integrity"
 import { deleteAccountData } from "@/features/accounts/accounts.db"
 import { buildVaultCsv } from "./vault-csv"
@@ -138,4 +138,40 @@ it("preserves tied entry order when merge collisions require new IDs",async()=>{
   await importAllData(backup,{mode:"merge",newUser:{accountId:"a",deviceId:"d",displayName:"Alex"}})
   expect(await db.vaults.count()).toBe(2)
   for(const v of await db.vaults.toArray()) expect(vaultTotals(await db.vaultEntries.where("vaultId").equals(v.id).toArray()).balance).toBe(80)
+})
+
+it("queues only a participant's own savings entry and rejects edits when collaboration stops",async()=>{
+  const {setCloudActor}=await import("@/lib/cloud/context")
+  await saveVaultEntry(id,"a",input(10000))
+  await db.syncSpaces.put({id:`savings-${id}`,entityId:id,kind:"savings",accountId:"b",uid:"sam",ownerUid:"owner",ownerAccountId:"a",name:"Car",enabled:true,collaborative:true,role:"participant",revision:1,epoch:1,status:"synced"})
+  setCloudActor({accountId:"b",uid:"sam"})
+  try {
+    await saveVaultEntry(id,"b",input(123,"spend","2026-12-02T00:00:00.000Z"))
+    const own=(await db.vaultEntries.toArray()).find(e=>e.createdByUid==="sam")!
+    const queue=await db.syncOutbox.toArray()
+    expect(queue).toHaveLength(1)
+    expect(queue[0].changes.map(c=>c.table)).toEqual(["vaultEntries"])
+    await saveVaultEntry(id,"b",{...input(100,"spend","2026-12-02T00:00:00.000Z")},own.id)
+    const ownerEntry=(await db.vaultEntries.toArray()).find(e=>e.id!==own.id)!
+    await expect(deleteVaultEntry(id,"b",ownerEntry.id)).rejects.toThrow("author")
+    await expect(saveVaultMember(id,"b","Intruder")).rejects.toThrow("not found")
+    await db.syncSpaces.update(`savings-${id}`,{collaborative:false})
+    await expect(saveVaultEntry(id,"b",input(1))).rejects.toThrow("collaboration")
+  } finally {setCloudActor(null)}
+})
+
+it("preserves savings backup history while stripping cloud authority from imported offline copies",async()=>{
+  await db.vaultMembers.update(memberId,{linkedRemoteUid:"owner"})
+  await saveVaultEntry(id,"a",input(40401))
+  const entry=(await db.vaultEntries.toArray())[0]
+  await db.vaultEntries.update(entry.id,{createdByUid:"owner",updatedByUid:"owner"})
+  const backup=parseImportFile(JSON.stringify(await exportAllData(await db.accounts.get("a"))))
+  expect(backup.data.vaultMembers?.[0].linkedRemoteUid).toBe("owner")
+  const imported=await importPrivateWorkspace(backup)
+  const goal=(await db.vaults.where("ownerAccountId").equals(imported.accountId).toArray())[0]
+  const members=await db.vaultMembers.where("vaultId").equals(goal.id).toArray()
+  const entries=await db.vaultEntries.where("vaultId").equals(goal.id).toArray()
+  expect(members.every(m=>!m.linkedRemoteUid&&!m.linkedFriendId)).toBe(true)
+  expect(entries.every(e=>!e.createdByUid&&!e.updatedByUid)).toBe(true)
+  expect(vaultTotals(entries).balance).toBe(40401)
 })

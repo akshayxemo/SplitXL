@@ -49,6 +49,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .parse(body)
         )
         break
+      case "notifications.list":
+        result = await social.notifications(uid)
+        break
+      case "notifications.read":
+        result = await social.notifications(uid, true)
+        break
       case "people.lookup":
         result = await social.lookup(
           uid,

@@ -1,3 +1,4 @@
+import { EntitySyncBadge } from "@/features/cloud/SyncStatus"
 import { AmountInput } from "@/components/AmountInput"
 import { ChevronLeft as ActionChevronLeft, ChevronRight as ActionChevronRight, Plus as ActionPlus, Save as ActionSave, X as ActionX } from "lucide-react"
 import { Archive, ArchiveRestore, Pencil, Trash2, Users, ReceiptText } from "lucide-react"
@@ -220,7 +221,7 @@ export function GroupsPage() {
                   ]} />}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <StatusBadge status={group.status} />
+                  <StatusBadge status={group.status} /><EntitySyncBadge kind="group" entityId={group.id} />
                   <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Users aria-hidden="true" className="size-3.5" /><span className="tabular-nums">{group.memberCount}</span> {group.memberCount === 1 ? "member" : "members"}</span>
                   <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><ReceiptText aria-hidden="true" className="size-3.5" /><span className="tabular-nums">{group.expenseCount}</span> {group.expenseCount === 1 ? "expense" : "expenses"}</span>
                 </div>

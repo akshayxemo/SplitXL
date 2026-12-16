@@ -50,12 +50,12 @@ export async function applyRemoteRecords(
         .filter((op) => op.id !== ackId)
         .flatMap((op) => op.changes.map((c) => recordKey(c.table, c.id)))
     )
-    if (head.kind === "group" && !(await db.accounts.get(head.ownerAccountId)))
+    if (head.kind !== "personal" && !(await db.accounts.get(head.ownerAccountId)))
       await db.accounts.put({
         id: head.ownerAccountId,
         displayName: String(
-          Object.values(head.members).find((m) => m.linkedAccountId === head.ownerAccountId)
-            ?.displayName ?? "Split owner"
+          Object.values(head.members).find((m) => m.linkedAccountId === head.ownerAccountId || m.linkedRemoteUid === head.ownerUid)
+            ?.displayName ?? "Space owner"
         ),
         createdAt: head.updatedAt,
         updatedAt: head.updatedAt

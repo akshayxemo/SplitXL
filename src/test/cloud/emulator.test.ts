@@ -257,6 +257,29 @@ describe.skipIf(!enabled)("Firebase emulator integration", () => {
           )
         ).status
       ).toBe(403)
+      // The same consent and author permissions apply to a shared savings ledger.
+      const savingsId = `shared-savings-${suffix}`
+      await request("spaces.create", {id:savingsId,ownerAccountId:"local",entityId:"goal",kind:"savings",name:"Shared goal"})
+      const savingsChanges = [
+        {table:"vaults",id:"goal",baseVersion:0,data:{id:"goal",ownerAccountId:"local",name:"Shared goal",targetPaise:10000,isArchived:false,...base}},
+        {table:"vaultMembers",id:"creator",baseVersion:0,data:{id:"creator",vaultId:"goal",displayName:"Alex",isCreator:true,isActive:true,linkedRemoteUid:uid,...base}},
+        {table:"vaultMembers",id:"contributor",baseVersion:0,data:{id:"contributor",vaultId:"goal",displayName:"Sam",isCreator:false,isActive:true,...base}}
+      ]
+      expect((await request("sync.push",{operation:{id:"savings-bootstrap",spaceId:savingsId,epoch:1,bootstrap:true,changes:savingsChanges}})).status).toBe(200)
+      await request("spaces.finish",{spaceId:savingsId})
+      await request("spaces.collaborate",{spaceId:savingsId,enabled:true})
+      const savingsInvite=await request("spaces.invite",{spaceId:savingsId,memberId:"contributor",publicId:peerProfile.result.publicId})
+      expect(savingsInvite.status).toBe(200)
+      expect((await request("sync.pull",{spaceId:savingsId,cursor:0,epoch:0},peerToken)).status).toBe(403)
+      expect((await request("invitations.respond",{id:savingsInvite.result.id,accept:true},peerToken)).status).toBe(200)
+      const entry={id:"saving",vaultId:"goal",memberId:"contributor",type:"deposit",title:"Contribution",amountPaise:1234,transactionDateTime:now,...base}
+      expect((await request("sync.push",{operation:{id:"peer-saving",spaceId:savingsId,epoch:1,changes:[{table:"vaultEntries",id:"saving",baseVersion:0,data:entry}]}},peerToken)).status).toBe(200)
+      const savingsPull=await request("sync.pull",{spaceId:savingsId,cursor:0,epoch:0})
+      expect((savingsPull.result.records as {table:string;data:Record<string,unknown>}[]).find(r=>r.table==="vaultEntries")?.data).toMatchObject({amountPaise:1234,createdByUid:peerUid})
+      expect((await request("sync.push",{operation:{id:"peer-target-edit",spaceId:savingsId,epoch:1,changes:[{...savingsChanges[0],baseVersion:1,data:{...savingsChanges[0].data,targetPaise:1}}]}},peerToken)).status).toBe(403)
+      const notifications=await request("notifications.list",{})
+      expect((notifications.result as unknown as {message:string}[]).some(n=>n.message.includes("accepted"))).toBe(true)
+      expect((await request("notifications.read",{})).status).toBe(200)
     } finally {
       await adminAuth().deleteUser(peerUid)
     }

@@ -1,7 +1,6 @@
 import { z } from "zod"
 
 export const CLOUD_BYTES = 5_000_000
-export const CLOUD_ENTRIES = 5_000
 export const LOCAL_CLOUD_TABLES = [
   "accountBindings",
   "syncSpaces",
@@ -37,6 +36,7 @@ export interface AccountBinding {
   email: string
   displayName: string
   discoverable: boolean
+  notifications?: CloudNotification[]
   syncWarning?: string
   updatedAt: string
 }
@@ -124,7 +124,15 @@ export interface FriendConnection {
   status: "incoming" | "outgoing" | "accepted"
   friendId?: string
 }
+export interface CloudNotification {
+  kind?: "friend-request" | "invitation" | "update"
+  id: string
+  message: string
+  createdAt: string
+  read?: boolean
+}
 export interface SplitInvitation {
+  kind?: "group" | "savings"
   accountId?: string
   uid?: string
   id: string
@@ -170,7 +178,8 @@ export interface Usage {
   bytes: number
   entries: number
   byteLimit: number
-  entryLimit: number
+  /** null means no entry-count limit; old stored usage may still contain a legacy number. */
+  entryLimit: number | null
 }
 export interface PullResult {
   head: CloudHead

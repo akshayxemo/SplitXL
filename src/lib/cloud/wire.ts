@@ -38,6 +38,7 @@ export function fromWire(space: SyncSpace, table: CloudTable, data: CloudRecord)
       delete row.linkedFriendId
     }
   }
+  if (table === "vaultMembers" && space.role !== "owner") delete row.linkedFriendId
   if (
     table === "categories" &&
     space.kind === "group" &&

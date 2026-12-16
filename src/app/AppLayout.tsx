@@ -1,3 +1,5 @@
+import { useNotifications } from "@/lib/cloud/use-notifications"
+import { Notifications, NotificationDot } from "@/features/cloud/Notifications"
 import { AccountSyncStatus } from "@/features/cloud/SyncStatus"
 import { CloudIntroduction } from "@/features/cloud/CloudIntroduction"
 import { disconnectCloudSession } from "@/lib/cloud/accounts"
@@ -25,6 +27,7 @@ const secondary = [
   { to: "/insights", label: "More insights", icon: BarChart3 },
 ]
 export function AppLayout() {
+  const notifications = useNotifications()
   const user = useAuthStore(s => s.user)
   const logout = useAuthStore(s => s.logout)
   const navigate = useNavigate()
@@ -32,15 +35,15 @@ export function AppLayout() {
   const secondaryActive = secondary.some(item => pathname.startsWith(item.to))
   const [open, setOpen] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
-  const link = ({ to, label, icon: Icon }: typeof primary[number]) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({isActive}) => cn("flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors", isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}><Icon className="size-4" />{label}</NavLink>
+  const link = ({ to, label, icon: Icon }: typeof primary[number]) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({isActive}) => cn("flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors", isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}><Icon className="size-4" />{label}{to === "/friends" && <NotificationDot count={notifications?.count ?? 0} />}</NavLink>
   return <div className="min-h-screen bg-background">
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r bg-card p-4 md:flex">
       <NavLink to="/dashboard" onClick={() => setOpen(false)} className="px-3 py-5 text-2xl font-black tracking-tight"><BrandLogo /></NavLink>
       <nav className="flex-1 space-y-1 overflow-y-auto">{primary.map(link)}<p className="px-4 pb-2 pt-7 text-xs font-bold uppercase tracking-widest text-muted-foreground">More</p>{secondary.map(link)}</nav>
-      <div className="border-t pt-4"><p className="truncate px-4 text-sm font-semibold">{user?.displayName}</p><div className="px-4 pt-1"><AccountSyncStatus /></div><Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => setConfirmLogout(true)}><LogOut /> Log out</Button></div>
+      <div className="border-t pt-4"><Notifications /><p className="truncate px-4 text-sm font-semibold">{user?.displayName}</p><div className="px-4 pt-1"><AccountSyncStatus /></div><Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => setConfirmLogout(true)}><LogOut /> Log out</Button></div>
     </aside>
-    <div className="flex min-h-screen flex-col md:ml-64"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/95 px-5 md:hidden"><BrandLogo /><AccountSyncStatus /></header><main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-8 md:pb-8"><CloudIntroduction key={user?.accountId} /><Outlet /></main>
-      <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">{primary.map(({to,label,icon:Icon}) => <NavLink key={to} to={to} className={({isActive}) => cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold",isActive ? "text-primary" : "text-muted-foreground")}><Icon className="size-5" />{label}</NavLink>)}<button type="button" aria-label="More navigation" aria-expanded={open} onClick={() => setOpen(true)} className={cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold", open || secondaryActive ? "text-primary" : "text-muted-foreground")}><MoreHorizontal className="size-5" />More</button></nav>
+    <div className="flex min-h-screen flex-col md:ml-64"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/95 px-5 md:hidden"><BrandLogo /><div className="flex items-center gap-1"><Notifications /><AccountSyncStatus /></div></header><main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-8 md:pb-8"><CloudIntroduction key={user?.accountId} /><Outlet /></main>
+      <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">{primary.map(({to,label,icon:Icon}) => <NavLink key={to} to={to} className={({isActive}) => cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold",isActive ? "text-primary" : "text-muted-foreground")}><Icon className="size-5" />{label}{to === "/friends" && <NotificationDot count={notifications?.count ?? 0} />}</NavLink>)}<button type="button" aria-label="More navigation" aria-expanded={open} onClick={() => setOpen(true)} className={cn("flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold", open || secondaryActive ? "text-primary" : "text-muted-foreground")}><span className="relative"><MoreHorizontal className="size-5" />{!!notifications?.count && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-destructive" />}</span>More</button></nav>
     </div>
     <FocusDialog open={open} onOpenChange={setOpen} title="More">
       <nav aria-label="More navigation" className="space-y-1">{secondary.map(link)}</nav>
