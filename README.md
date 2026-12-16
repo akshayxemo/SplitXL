@@ -111,3 +111,7 @@ The editable logo source is `public/brand-mark.svg`. Favicon files use versioned
 Read [AGENTS.md](AGENTS.md), create a feature branch, keep changes focused, and include relevant verification in your pull request. Do not use real financial records or clear real browser storage during testing.
 
 SplitXL is [MIT licensed](LICENSE). Contributions and [issue reports](https://github.com/akshayxemo/SplitXL/issues) are welcome.
+
+## Offline stable release
+
+`v0.1.2-offline-stable` retains the pre-hybrid app and adds database version 8 / JSON backup version 5 compatibility. It has no Firebase sign-in, synchronization runtime or collaboration API. Existing hybrid device data opens without a database downgrade. Cloud metadata and pending work are retained; enabled spaces are marked for safe reconciliation when a hybrid release is restored. See [release selection and Vercel rollback](docs/releases-and-rollback.md). Do not clear browser storage to switch versions.

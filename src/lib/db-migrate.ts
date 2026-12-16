@@ -14,6 +14,10 @@ const DEFAULT_CATEGORIES: Omit<Category, "id" | "createdAt" | "updatedAt">[] = [
 ]
 
 export async function initializeDatabase(): Promise<void> {
+  // Returning to hybrid must capture edits made without its outbox middleware.
+  await db.transaction("rw", db.table("syncSpaces"), async()=>{
+    await db.table("syncSpaces").filter(space=>space.enabled).modify({offlineReleasePaused:true})
+  })
   await db.transaction("rw", db.appMeta, db.categories, async () => {
     const meta = await db.appMeta.get("meta")
     if (!meta) {

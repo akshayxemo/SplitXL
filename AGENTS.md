@@ -79,3 +79,7 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - Inspect `git status` before working. Preserve unrelated changes. Do not reset, clean, overwrite user data, or change dependencies without a task reason.
 - Keep commits focused. Do not push, publish, or deploy unless requested. Report changes, actual checks, and remaining limitations without claiming unperformed tests.
 - Update this guide or the architecture document when changing the corresponding contracts. Do not store credentials, personal backups, or machine-specific paths in documentation.
+
+## Offline release compatibility
+
+This release stays offline-only. Schema 8 metadata stores and export version 5 are compatibility declarations, not cloud functionality. Preserve the startup `offlineReleasePaused` marker and existing queued drafts so the hybrid release can safely capture edits made during rollback. Never install a cloud sync runtime on this release branch. See `docs/releases-and-rollback.md`.

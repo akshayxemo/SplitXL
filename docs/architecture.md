@@ -173,3 +173,7 @@ For UI or workflow changes, verify:
 - Offline production reload and a saved write that survives another reload with the origin unavailable after caching.
 
 A passing unit suite is not evidence of browser/offline verification. Record which checks were actually performed. PDF bundle-size and outdated Browserslist-data warnings may appear during build; assess separately from build failure. There is no deployment or CI workflow defined in this repository; do not assume a local commit publishes the app.
+
+## Offline stable compatibility release
+
+The offline stable tag retains the pre-hybrid product, using schema 8 and backup format 5 for compatibility with devices that opened the hybrid app. Version 8 declares the same metadata stores but does not install any cloud middleware or runtime. Startup marks enabled sync spaces with `offlineReleasePaused` so a later hybrid build captures local edits before cloud downloads. Device ledger records, IDs, saved allocations and pending drafts are preserved. No Firebase SDK, authentication flow, cloud endpoints or member collaboration is introduced in this offline release. See [release selection and rollback](releases-and-rollback.md).

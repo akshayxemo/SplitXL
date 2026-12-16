@@ -1,8 +1,8 @@
 import Dexie, { type EntityTable } from "dexie"
 import { freezeLegacyTransaction } from "@/lib/settlement"
 
-export const SCHEMA_VERSION = 7
-export const EXPORT_VERSION = 4
+export const SCHEMA_VERSION = 8
+export const EXPORT_VERSION = 5
 
 export interface Vault {
   id: string
@@ -321,6 +321,17 @@ class AppDatabase extends Dexie {
       vaults: "id, ownerAccountId",
       vaultMembers: "id, vaultId",
       vaultEntries: "id, vaultId, [vaultId+transactionDateTime]",
+    })
+    // Compatibility-only stores. This offline release includes no cloud SDK or sync runtime.
+    this.version(8).stores({
+      accountBindings: "id, &uid, accountId",
+      syncSpaces: "id, accountId, uid, entityId",
+      syncRecords: "id, spaceId, [table+recordId]",
+      syncOutbox: "id, accountId, uid, spaceId, createdAt",
+      migrationCheckpoints: "id, accountId, uid, spaceId",
+      migrationBackups: "id, accountId",
+      friendConnections: "id, accountId, peerUid",
+      splitInvitations: "id, accountId",
     })
   }
 }
