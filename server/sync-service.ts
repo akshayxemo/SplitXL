@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import {
   CLOUD_BYTES,
   CloudError,
@@ -13,6 +13,7 @@ import {
   type StoredRecord,
   type Usage,
   type PullResult,
+  type CloudNotification,
   type SpaceKind
 } from "../src/lib/cloud/protocol.js"
 import type { CloudStore, StoreTransaction } from "./store.js"
@@ -74,6 +75,7 @@ export async function applyChanges(
   invitationDeclineMemberId?: string
 ) {
   readable(head, uid)
+  if (head.generation && op.generation !== head.generation) throw new CloudError("reset","This cloud copy was replaced. Refresh before sending older edits.")
   if (op.epoch !== head.epoch)
     throw new CloudError(
       "reset",
@@ -407,12 +409,7 @@ export function syncService(store: CloudStore) {
         if (previous) {
           requireOwner(previous, uid)
           if (!previous.deleted) return previous
-          const leftovers = await tx.list<StoredRecord>(`${spacePath(input.id)}/records`, [], 1)
-          if (leftovers.length)
-            throw new CloudError(
-              "cleanup",
-              "Finish removing the old cloud copy before enabling sync again."
-            )
+          throw new CloudError("cleanup","Finish deleting the old cloud copy before enabling sync again.")
         }
         if (
           !/^[A-Za-z0-9_:.-]{1,150}$/.test(input.id) ||
@@ -425,9 +422,10 @@ export function syncService(store: CloudStore) {
         const head: CloudHead = {
           ...input,
           ownerUid: uid,
-          revision: previous?.revision ?? 0,
-          epoch: (previous?.epoch ?? 0) + 1,
-          minRevision: previous?.revision ?? 0,
+          generation: randomUUID(),
+          revision: 0,
+          epoch: 1,
+          minRevision: 0,
           ready: false,
           collaborative: false,
           readers: [uid],
@@ -449,6 +447,7 @@ export function syncService(store: CloudStore) {
       return store.transaction(async (tx) => {
         const head = await tx.get<CloudHead>(spacePath(op.spaceId))
         readable(head, uid)
+        if (head.generation && op.generation !== head.generation) throw new CloudError("reset","This operation belongs to an earlier cloud copy.")
         const fingerprint = createHash("sha256").update(JSON.stringify(op)).digest("hex")
         const receipt = await tx.get<{
           uid: string
@@ -540,12 +539,13 @@ export function syncService(store: CloudStore) {
       spaceId: string,
       cursor: number,
       epoch: number,
-      after?: string
+      after?: string,
+      generation?: string
     ): Promise<PullResult> {
       return store.transaction(async (tx) => {
         const head = await tx.get<CloudHead>(spacePath(spaceId))
         readable(head, uid)
-        const reset = epoch !== head.epoch || cursor < head.minRevision
+        const reset = epoch !== head.epoch || cursor < head.minRevision || (generation !== undefined && generation !== head.generation)
         if (reset) after = undefined
         const records = await tx.list<StoredRecord>(
           `${spacePath(spaceId)}/records`,
@@ -588,7 +588,8 @@ export function syncService(store: CloudStore) {
     async purge(uid: string, spaceId: string) {
       return store.transaction(async (tx) => {
         const head = await tx.get<CloudHead>(spacePath(spaceId))
-        if (!head || head.ownerUid !== uid || !head.deleted)
+        if (!head) return {more:false}
+        if (head.ownerUid !== uid || !head.deleted)
           throw new CloudError("forbidden", "Only the owner may purge a removed cloud copy.")
         const records = await tx.list<StoredRecord>(`${spacePath(spaceId)}/records`, [], 150)
         const receipts = await tx.list<{ id?: string; operationId?: string }>(
@@ -601,15 +602,23 @@ export function syncService(store: CloudStore) {
         for (const receipt of receipts)
           if (receipt.operationId)
             tx.delete(`${spacePath(spaceId)}/receipts/${receipt.operationId}`)
-        const invitations = await tx.list<{ id: string }>(
+        const invitations = await tx.list<{ id: string; toUid: string }>(
           "invitations",
           [{ field: "spaceId", value: spaceId }],
           150
         )
         for (const invitation of invitations) tx.delete(`invitations/${invitation.id}`)
-        return {
-          more: records.length === 150 || receipts.length === 150 || invitations.length === 150
+        const recipients=new Set([head.ownerUid,...head.readers,...Object.values(head.memberUids),...invitations.map(i=>i.toUid)])
+        for(const recipient of recipients){
+          const inbox=await tx.get<{events?:CloudNotification[]}>(`notifications/${recipient}`)
+          if(inbox?.events){
+            const events=inbox.events.filter(event=>event.spaceId!==spaceId && !(event.message.includes(`“${head.name}”`) && (event.kind==="invitation" || event.message.includes("invitation to"))))
+            if(events.length!==inbox.events.length)tx.set(`notifications/${recipient}`,{updatedAt:new Date().toISOString(),events})
+          }
         }
+        const more=records.length===150||receipts.length===150||invitations.length===150
+        if(!more)tx.delete(spacePath(spaceId))
+        return {more}
       })
     },
     async usage(uid: string) {
