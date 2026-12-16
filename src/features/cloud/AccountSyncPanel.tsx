@@ -1,3 +1,6 @@
+import { pruneDetachedSyncMetadata } from "@/lib/cloud/cleanup"
+import { firebaseConfigured, observeCloudAuth } from "@/lib/cloud/firebase"
+import { needsCloudSignIn } from "@/lib/cloud/auth-state"
 import { ConflictDetails } from "./ConflictDetails"
 import { useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -12,8 +15,7 @@ import {
   ShieldCheck,
   Check,
   HardDrive,
-  LogIn,
-  DatabaseBackup
+  LogIn
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -26,7 +28,6 @@ import {
   beginMigration,
   availableMigrationChoices,
   resumeMigration,
-  restoreMigrationBackup,
   type MigrationChoice
 } from "@/lib/cloud/migration"
 import { retryCloudSync, removeCloudSpace, resolveOperation } from "@/lib/cloud/sync"
@@ -43,26 +44,18 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
     navigate = useNavigate()
   const binding = useLiveQuery(() => db.accountBindings.get(user.accountId), [user.accountId])
   const spaces = useLiveQuery(
-    () => db.syncSpaces.where("accountId").equals(user.accountId).toArray(),
+    () => db.syncSpaces.where("accountId").equals(user.accountId).filter(s=>s.enabled||!!s.cleanupPending).toArray(),
     [user.accountId]
   )
   const outbox = useLiveQuery(
     () => db.syncOutbox.where("accountId").equals(user.accountId).toArray(),
     [user.accountId]
   )
-  const checkpoints = useLiveQuery(
-    () =>
-      db.migrationCheckpoints
-        .where("accountId")
-        .equals(user.accountId)
-        .filter((c) => !c.complete)
-        .toArray(),
-    [user.accountId]
-  )
-  const backups = useLiveQuery(
-    () => db.migrationBackups.where("accountId").equals(user.accountId).toArray(),
-    [user.accountId]
-  )
+  const checkpoints = useLiveQuery(async()=>{
+    const enabled=await db.syncSpaces.where("accountId").equals(user.accountId).filter(s=>s.enabled).toArray()
+    const ids=new Set(enabled.map(s=>s.id))
+    return db.migrationCheckpoints.where("accountId").equals(user.accountId).filter(c=>!c.complete&&ids.has(c.spaceId)).toArray()
+  },[user.accountId])
   const [login, setLogin] = useState(false),
     [qr, setQR] = useState(() =>
       Boolean(!dangerZone && user.remoteUid && !localStorage.getItem(`splitxl-qr-welcome:${user.remoteUid}`))
@@ -70,18 +63,27 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
     [choices, setChoices] = useState<MigrationChoice[] | null>(null),
     [selected, setSelected] = useState<string[]>([]),
     [personalFrom, setPersonalFrom] = useState("")
+  const [connection, setConnection] = useState<"checking" | "connected" | "reconnect">("checking")
+  const [authRejected, setAuthRejected] = useState(false)
   const [usage, setUsage] = useState<Usage | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("")
   const [remove, setRemove] = useState<SyncSpace | null>(null),
     [discard, setDiscard] = useState<string | null>(null),
-    [recover, setRecover] = useState<string | null>(null),
     [deleteAccount, setDeleteAccount] = useState(false),
     [deleteText, setDeleteText] = useState("")
+  useEffect(()=>{void pruneDetachedSyncMetadata(user.accountId).catch(()=>{})},[user.accountId])
+  useEffect(() => {
+    if (dangerZone || user.mode !== "cloud" || !firebaseConfigured) return
+    return observeCloudAuth(remote => {
+      setConnection(remote?.uid === user.remoteUid && remote?.emailVerified ? "connected" : "reconnect")
+    })
+  }, [dangerZone, user.mode, user.remoteUid])
   async function refreshUsage() {
     const result = await cloudRequest<Usage>("storage.usage")
     setUsage(result)
+    setAuthRejected(false)
   }
   async function run(action: () => Promise<unknown>, success?: string) {
     setBusy(true)
@@ -91,6 +93,7 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
       await action()
       if (success) setMessage(success)
     } catch (e) {
+      if (needsCloudSignIn(e)) setAuthRejected(true)
       setError(
         e instanceof Error
           ? e.message
@@ -102,16 +105,16 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
   }
   useEffect(() => {
     let active = true
-    if (user.mode === "cloud" && navigator.onLine)
+    if (!dangerZone && user.mode === "cloud" && navigator.onLine)
       void cloudRequest<Usage>("storage.usage")
         .then((value) => {
-          if (active) setUsage(value)
+          if (active) {setUsage(value);setAuthRejected(false)}
         })
-        .catch(() => {})
+        .catch(e => {if(active && needsCloudSignIn(e))setAuthRejected(true)})
     return () => {
       active = false
     }
-  }, [user.mode, user.accountId])
+  }, [user.mode, user.accountId, user.remoteUid, dangerZone])
   const chosen = choices?.filter((c) => selected.includes(c.id)) ?? [],
     bytes = chosen.reduce((n, c) => n + c.bytes, 0),
     entries = chosen.reduce((n, c) => n + c.entries, 0)
@@ -123,7 +126,7 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
   async function backup() {
     downloadExport(await exportAccountData(user.accountId))
   }
-  if (dangerZone && user.mode !== "cloud" && !backups?.length) return null
+  if (dangerZone && user.mode !== "cloud") return null
   return (
     <Card id={dangerZone ? "cloud-recovery" : "account-sync"} className={dangerZone ? "border-0 bg-transparent shadow-none ring-0" : undefined}>
       {!dangerZone && <CardHeader>
@@ -152,13 +155,13 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
                 <p className="text-sm text-muted-foreground">{binding?.email ?? user.email}</p>
                 <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                   <ShieldCheck className="size-3.5" />
-                  Verified account · offline access retained
+                  {!firebaseConfigured ? "Cloud unavailable · local access retained" : connection === "checking" ? "Checking sign-in…" : connection === "reconnect" || authRejected ? "Sign-in needs renewal · local data retained" : "Connected · offline access retained"}
                 </p>
               </div>
-              <Button variant="outline" onClick={() => setLogin(true)}>
+              {(connection === "reconnect" || authRejected) && <Button variant="outline" onClick={() => setLogin(true)}>
                 <LogIn />
                 Reconnect account
-              </Button>
+              </Button>}
             </div>
             {binding?.syncWarning && (
               <p
@@ -267,9 +270,9 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
             <div className="max-h-96 space-y-3 overflow-y-auto" aria-label="Selected cloud spaces">
               {spaces?.map((space) => (
                 <div key={space.id} className="space-y-2 rounded-xl border p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                     <p className="min-w-0 break-words font-semibold">{space.name}</p>
-                    <SpaceSyncBadge space={space} />
+                    <span className="shrink-0">{space.cleanupPending?<span className="text-xs font-semibold text-amber-700 dark:text-amber-300">Cleanup paused</span>:<SpaceSyncBadge space={space} />}</span>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {space.role === "owner" ? "Owned by you" : "Shared with you"}
@@ -280,10 +283,10 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
                   {space.error && (
                     <p className="text-sm text-amber-800 dark:text-amber-200">{space.error}</p>
                   )}
-                  {space.enabled && space.role === "owner" && (
+                  {(space.enabled || space.cleanupPending) && space.role === "owner" && (
                     <Button variant="outline" size="sm" className="h-auto min-h-10 max-w-full whitespace-normal text-left" onClick={() => setRemove(space)}>
                       <HardDrive />
-                      Remove cloud copy
+                      {space.cleanupPending?"Finish server cleanup":"Remove cloud copy"}
                     </Button>
                   )}
                 </div>
@@ -363,23 +366,6 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
           </>
         ))}
         {dangerZone && <>
-            {backups?.length ? (
-              <div className="space-y-2 border-t pt-4">
-                <p className="text-sm font-semibold">Local recovery before cloud setup</p><p className="text-xs text-muted-foreground">Automatic safety copies made before uploads. Restore only after removing cloud copies. This replaces owned local records with that earlier state.</p>
-                {backups.map((snapshot) => (
-                  <div
-                    key={snapshot.id}
-                    className="flex flex-wrap items-center justify-between gap-2 text-sm"
-                  >
-                    <span>{new Date(snapshot.createdAt).toLocaleString()}</span>
-                    <Button size="sm" variant="outline" onClick={() => setRecover(snapshot.id)}>
-                      <DatabaseBackup />
-                      Restore pre-upload copy
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
             {user.mode === "cloud" && <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
               <p className="font-semibold text-destructive">Delete cloud account</p>
               <p className="my-2 text-sm text-muted-foreground">
@@ -408,6 +394,7 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
           localId={user.accountId}
           onSuccess={() => {
             setLogin(false)
+            setAuthRejected(false)
             setQR(true)
             navigate("/settings#account-sync")
           }}
@@ -519,13 +506,15 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
           onOpenChange={(value) => {
             if (!value) setRemove(null)
           }}
-          title="Remove this cloud copy?"
+          title={remove?.cleanupPending?"Finish server cleanup?":"Remove this cloud copy?"}
           description={
-            remove?.collaborative
+            remove?.cleanupPending
+              ? "Cloud access is already removed. This retries deletion of remaining server records. Your device history stays intact."
+              : remove?.collaborative
               ? "This removes the shared split from the server for all participants. Existing device copies cannot be recalled. Export first. Your device copy remains available offline."
               : "Your device copy stays available offline. Other devices will no longer receive this cloud history. Export first if needed."
           }
-          confirmLabel="Remove cloud copy"
+          confirmLabel={remove?.cleanupPending?"Finish cleanup":"Remove cloud copy"}
           variant="destructive"
           onConfirm={async () => {
             if (remove) await removeCloudSpace(remove)
@@ -544,21 +533,6 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
           onConfirm={async () => {
             if (discard) await resolveOperation(discard, "server")
             setDiscard(null)
-          }}
-        />
-        <ConfirmationModal
-          open={!!recover}
-          onOpenChange={(value) => {
-            if (!value) setRecover(null)
-          }}
-          title="Restore this local snapshot?"
-          description="This restores the saved device records. Cloud copies must be removed first to prevent a snapshot overwriting live shared history."
-          confirmLabel="Restore snapshot"
-          onConfirm={async () => {
-            if (spaces?.some((s) => s.enabled))
-              throw new Error("Remove cloud copies before restoring this offline snapshot.")
-            if (recover) await restoreMigrationBackup(recover)
-            setRecover(null)
           }}
         />
         <FocusDialog

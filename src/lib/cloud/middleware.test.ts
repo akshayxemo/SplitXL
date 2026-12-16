@@ -46,7 +46,7 @@ it("atomically queues local writes, including successive edits before an acknowl
   setCloudActor({ accountId: "a", uid: "u" })
   await db.personalExpenses.put(expense)
   await db.personalExpenses.update(expense.id, { amountPaise: 20000 })
-  const queued = await db.syncOutbox.orderBy("createdAt").toArray()
+  const queued = (await db.syncOutbox.toArray()).sort((a,b)=>(a.sequence??0)-(b.sequence??0))
   expect(queued).toHaveLength(2)
   expect(queued.map((op) => op.changes[0].baseVersion)).toEqual([0, 1])
   expect(queued[1].changes[0].data?.amountPaise).toBe(20000)
@@ -279,7 +279,7 @@ it("does not silently rebase drafts when a retried acknowledgement includes a ne
   setCloudActor({ accountId: "a", uid: "u" })
   await db.personalExpenses.put(expense)
   await db.personalExpenses.update(expense.id, { title: "My next edit" })
-  const queued = await db.syncOutbox.orderBy("createdAt").toArray()
+  const queued = (await db.syncOutbox.toArray()).sort((a,b)=>(a.sequence??0)-(b.sequence??0))
   const head = {
     ...space,
     revision: 3,

@@ -71,10 +71,10 @@ export function AccountSyncStatus() {
   return (
     <Link
       to="/settings#account-sync"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
+      className="inline-flex min-w-0 items-center justify-end gap-1.5 text-xs font-semibold text-muted-foreground"
     >
-      <Icon className="size-3.5" />
-      {!online
+      <Icon className="size-3.5 shrink-0" />
+      <span className="truncate">{!online
         ? "Offline · saved here"
         : attention
           ? labels[attention.status]
@@ -82,7 +82,7 @@ export function AccountSyncStatus() {
             ? "Changes pending"
             : spaces?.some((s) => s.enabled)
               ? "Synced"
-              : "Cloud account"}
+              : "Cloud account"}</span>
     </Link>
   )
 }

@@ -41,6 +41,7 @@ export interface AccountBinding {
   updatedAt: string
 }
 export interface SyncSpace {
+  cleanupPending?: boolean
   id: string
   accountId: string
   uid: string
@@ -209,13 +210,16 @@ export const financialTable = (table: CloudTable) =>
 export function profileLink(publicId: string, origin: string) {
   return `${origin}/connect/${encodeURIComponent(publicId)}`
 }
-export function parseProfileCode(value: string, origin: string): string {
+export function parseProfileCode(value: string, _origin: string): string {
+  void _origin // Kept for compatibility with existing callers; IDs are portable between deployments.
   const trimmed = value.trim()
   if (/^SXL-[A-Z0-9]{12}$/.test(trimmed)) return trimmed
   try {
     const url = new URL(trimmed)
     const match = /^\/connect\/(SXL-[A-Z0-9]{12})$/.exec(url.pathname)
-    if (url.origin === origin && match && !url.search && !url.hash) return match[1]
+    // Extract only the public ID. Never navigate to or fetch the QR's host.
+    // Profile confirmation and server lookup in the active Firebase project still gate requests.
+    if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password && match && !url.search && !url.hash) return match[1]
   } catch {
     /* Fall through to the validation message. */
   }

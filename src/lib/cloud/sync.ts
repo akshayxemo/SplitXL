@@ -1,3 +1,4 @@
+import { detachCloudMetadata } from "./cleanup"
 import { fromWire, localId, toWire, wireId } from "./wire"
 import { db } from "../db"
 import { getCloudActor } from "./context"
@@ -44,6 +45,8 @@ export async function applyRemoteRecords(
 ) {
   await db.transaction("rw", db.tables, async () => {
     suppressTransactionSync()
+    const currentSpace = await db.syncSpaces.get(space.id)
+    if (currentSpace && (!currentSpace.enabled || currentSpace.epoch !== space.epoch)) return
     const pending = await db.syncOutbox.where("spaceId").equals(space.id).toArray()
     const dirty = new Set(
       pending
@@ -450,29 +453,20 @@ export async function removeCloudSpace(space: SyncSpace) {
   )
     throw new Error("Only the owner can remove this cloud copy.")
   await cloudRequest("storage.remove", { spaceId: space.id })
-  let purging = true
-  while (purging) {
-    const result = await cloudRequest<{ more: boolean }>("storage.purge", { spaceId: space.id })
-    purging = result.more
-  }
-  await db.transaction(
-    "rw",
-    db.syncSpaces,
-    db.syncRecords,
-    db.syncOutbox,
-    db.migrationCheckpoints,
-    async () => {
-      suppressTransactionSync()
-      await db.syncSpaces.update(space.id, {
-        enabled: false,
-        status: "synced",
-        collaborative: false,
-        error: undefined,
-        migrationId: undefined
-      })
-      await db.syncOutbox.where("spaceId").equals(space.id).delete()
-      await db.syncRecords.where("spaceId").equals(space.id).delete()
-      await db.migrationCheckpoints.where("spaceId").equals(space.id).delete()
+  if(getCloudActor()?.uid!==actor.uid||getCloudActor()?.accountId!==actor.accountId)
+    throw new Error("Cloud copy removed. Return to its account to finish cleanup.")
+  // Detach immediately after the server tombstone; a failed purge must not leave an active upload.
+  await detachCloudMetadata(space.id,true)
+  try {
+    let more=true
+    while(more){
+      const result=await cloudRequest<{more:boolean}>("storage.purge",{spaceId:space.id})
+      more=result.more
     }
-  )
+    await db.syncSpaces.update(space.id,{cleanupPending:false,error:undefined})
+  } catch(error) {
+    const message="Cloud copy removed and device records kept. Server cleanup is paused; choose Finish server cleanup to retry."
+    await db.syncSpaces.update(space.id,{cleanupPending:true,error:message})
+    throw new Error(message,{cause:error})
+  }
 }

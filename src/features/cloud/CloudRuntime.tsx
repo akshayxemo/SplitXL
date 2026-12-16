@@ -1,3 +1,5 @@
+import { pruneDetachedSyncMetadata } from "@/lib/cloud/cleanup"
+import { pruneRecoveryCopies } from "@/lib/cloud/recovery-retention"
 import { useEffect } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useAuthStore } from "@/stores/auth.store"
@@ -8,6 +10,13 @@ import { refreshConnections, listInvitations, refreshNotifications } from "@/lib
 
 export function CloudRuntime() {
   const user = useAuthStore((s) => s.user)
+  useEffect(() => {
+    if (!user?.accountId) return
+    const clean = () => { void Promise.all([pruneRecoveryCopies(user.accountId),pruneDetachedSyncMetadata(user.accountId)]).catch(() => {}) }
+    clean()
+    const timer = setInterval(clean, 60 * 60 * 1000)
+    return () => clearInterval(timer)
+  }, [user?.accountId])
   const pending = useLiveQuery(
     () =>
       user?.mode === "cloud" ? db.syncOutbox.where("accountId").equals(user.accountId).count() : 0,
@@ -27,14 +36,19 @@ export function CloudRuntime() {
         })
       }, 250)
     }
+    const refreshInbox = () => {
+      if (!closed && navigator.onLine)
+        void Promise.all([refreshConnections(), listInvitations(), refreshNotifications()]).catch(() => {})
+    }
     const online = () => {
       run()
-      void refreshConnections().catch(() => {})
+      refreshInbox()
     }
     window.addEventListener("online", online)
-    window.addEventListener("focus", run)
+    window.addEventListener("focus", online)
     const interval = setInterval(() => {
-      if (document.visibilityState === "visible")
+      if (document.visibilityState === "visible") {
+        refreshInbox()
         void db.syncOutbox
           .where("accountId")
           .equals(user.accountId)
@@ -42,6 +56,7 @@ export function CloudRuntime() {
           .then((count) => {
             if (count) run()
           })
+      }
     }, 60_000)
     void (async () => {
       const [{ cloudDatabase, restoredCloudUser }, { collection, query, where, onSnapshot, doc }] =
@@ -86,20 +101,18 @@ export function CloudRuntime() {
       )
       stopInbox = onSnapshot(
         doc(cloudDatabase(), "notifications", user.remoteUid!),
-        () => {
-          void Promise.all([refreshConnections(), listInvitations(), refreshNotifications()]).catch(() => {})
-        },
-        () => {}
+        refreshInbox,
+        refreshInbox
       )
       run()
-      void Promise.all([refreshConnections(), listInvitations(), refreshNotifications()]).catch(() => {})
+      refreshInbox()
     })().catch(() => {})
     return () => {
       closed = true
       clearTimeout(timer)
       clearInterval(interval)
       window.removeEventListener("online", online)
-      window.removeEventListener("focus", run)
+      window.removeEventListener("focus", online)
       stopHeads?.()
       stopInbox?.()
     }

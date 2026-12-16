@@ -13,7 +13,7 @@ import { synchronize } from "@/lib/cloud/sync"
 import type { FriendConnection } from "@/lib/cloud/protocol"
 import { IdentityDialog } from "./IdentityDialog"
 
-export function FriendAccountAction({ friend }: { friend: Friend }) {
+export function FriendAccountAction({ friend, display = "actions" }: { friend: Friend; display?: "status" | "actions" }) {
   const user = useAuthStore((s) => s.user),
     [open, setOpen] = useState(false), [remove,setRemove] = useState(false), [error,setError] = useState("")
   const connection = useLiveQuery(
@@ -29,14 +29,14 @@ export function FriendAccountAction({ friend }: { friend: Friend }) {
   )
   const connected = connection?.status === "accepted",
     pending = connection?.status === "outgoing"
-  return (
-    <div className="flex flex-wrap items-center gap-2 pt-2">
-      <span
+  if(display === "status") return <span
         className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold ${connected ? "border-emerald-500/30 text-emerald-800 dark:text-emerald-200" : "text-muted-foreground"}`}
       >
         {connected && <UserRoundCheck className="size-3" />}
         {connected ? "Connected account" : pending ? "Request sent" : friend.publicId ? "Account found" : "Local contact"}
       </span>
+  return (
+    <div className="flex flex-wrap items-center gap-2">
       {user?.mode === "cloud" && !connected && !pending && (
         <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
           <Search />

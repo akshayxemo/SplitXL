@@ -1,3 +1,4 @@
+import { LocalRecovery } from "@/features/cloud/LocalRecovery"
 import { useLiveQuery } from "dexie-react-hooks"
 import { disconnectCloudSession } from "@/lib/cloud/accounts"
 import { AccountSyncPanel } from "@/features/cloud/AccountSyncPanel"
@@ -202,30 +203,26 @@ export function SettingsPage() {
           <CardTitle>Data Export</CardTitle>
           <CardDescription>Whole device includes every local account and cached history. This account includes only owned records and dependencies. Neither backup contains sign-in secrets or grants shared access.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button onClick={handleExportJson}>
-            <Download className="size-4" />
-            Back up whole device
-          </Button>
-          <Button variant="outline" onClick={async()=>{downloadExport(await exportAccountData(accountId));setMessage("Account backup downloaded.")}}><Download className="size-4"/>Back up this account</Button>
-          <Button variant="outline" onClick={handleExportCsv}>
-            <Download className="size-4" />
-            Personal expenses CSV
-          </Button>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4"><div className="min-w-0 flex-1 basis-48"><p className="font-semibold">Whole device backup</p><p className="mt-1 text-sm text-muted-foreground">A restorable JSON file with every local account, saved ledger and cached shared history on this browser. Use it when moving or backing up this device.</p></div><Button onClick={handleExportJson}><Download className="size-4"/>Back up whole device</Button></div>
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4"><div className="min-w-0 flex-1 basis-48"><p className="font-semibold">This account’s backup</p><p className="mt-1 text-sm text-muted-foreground">A restorable JSON file for {user.displayName}: owned splits, savings goals, personal expenses, contacts and categories. Other accounts and spaces owned by someone else are excluded.</p></div><Button variant="outline" onClick={async()=>{downloadExport(await exportAccountData(accountId));setMessage("Account backup downloaded.")}}><Download className="size-4"/>Back up this account</Button></div>
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4"><div className="min-w-0 flex-1 basis-48"><p className="font-semibold">Personal expenses spreadsheet</p><p className="mt-1 text-sm text-muted-foreground">CSV of this account’s personal expenses for Excel or Sheets. Excludes split and savings activity. For viewing and analysis; it cannot be restored through Data Import.</p></div><Button variant="outline" onClick={handleExportCsv}><Download className="size-4"/>Personal expenses CSV</Button></div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle>Data Import</CardTitle>
-          <CardDescription>Restore or merge from a JSON backup</CardDescription>
+          <CardDescription>Import a SplitXL JSON backup downloaded using either backup button above, including supported older backups. CSV and PDF reports cannot be imported.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-5">
+          <p className="text-sm text-muted-foreground">{cloudImport ? "With cloud data enabled, import creates a separate offline workspace and keeps your current cloud records intact. Imported copies do not restore shared access or sign-in." : "Review the file before choosing Merge or Replace. Merge keeps existing data and adds the imported records; Replace removes the device’s existing local data and loads the backup. Sign-in and cloud access are never restored from a backup."}</p>
           <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={handleImportFileSelect} />
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
             <Upload className="size-4" />
-            Import JSON
+            Import JSON backup
           </Button>
+          <LocalRecovery key={accountId} accountId={accountId}/>
         </CardContent>
       </Card>
 

@@ -44,3 +44,13 @@ Using disposable Auth/Firestore accounts on independent localhost/127.0.0.1 orig
 - Mobile dark-theme guest Savings, card status details and nested date Apply preserved the parent entry draft. A cached production preview reloaded with the origin server stopped; a new INR 1.23 deposit persisted through another reload (balance INR 58.01).
 
 Camera startup now uses explicit rear-camera constraints, autoplay/muted/inline video, stream cleanup and permission-specific guidance. QR-image upload and account-ID fallback are implemented. The browser automation file-chooser attempt stalled before an image could be selected, so image decoding and physical-phone capture are **not claimed as verified**. No live user data was cleared for these checks.
+
+## Settings, QR and navigation follow-up — 2026-12-16
+
+The regular suite now passes 234 tests (four emulator-only tests skipped), with lint and the production build passing. New coverage checks five-copy/five-day account-scoped retention, expired-copy rejection, connected/missing/rejected auth presentation, portable QR upload parsing and distinct decode errors, camera denial handling, and direct split upload selecting only that space without invitations. Branded QR pixel data for both public IDs and legacy preview URLs was decoded with the installed ZXing reader successfully. Actual physical-phone camera permission remains a device check.
+
+A fresh production preview verified desktop and 390px dark-mode Settings with recovery placed once under Data Import and no horizontal overflow. Recovery cleanup affects only temporary device copies; downloaded JSON backups and financial records are untouched. Recovery restores saved versions and keeps records added later.
+
+The follow-up also verifies interrupted cloud purge detaching queues/checkpoints, explicit purge retry, legacy disabled metadata cleanup, stale download rejection, and a migration batch completing after cloud removal without resurrecting its checkpoint. More was checked at 390px with a long account name: the first account card opened Settings and closed the sheet, while Log out remained a separate action. Friend connection buttons were moved to the card action section. The acknowledgement regression test now orders queued operations by durable sequence, avoiding timestamp ties.
+
+Final follow-up verification passed **237 regular tests across 44 files**, with four emulator-only tests skipped (server authorization was unchanged in this follow-up). Lint and production build passed. One earlier run hit host temporary-disk exhaustion; only task-created package cache/archive files were removed before the successful rerun. No application/user data was cleared.

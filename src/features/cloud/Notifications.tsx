@@ -12,15 +12,15 @@ import { Button } from "@/components/ui/button"
 export function NotificationDot({ count }: { count: number }) {
   return count > 0 ? <span aria-label={`${count} notifications`} className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">{count > 99 ? "99+" : count}</span> : null
 }
-export function Notifications() {
+export function Notifications({ showLabel = false, onNavigate }: { showLabel?: boolean; onNavigate?: () => void }) {
   const summary = useNotifications(), user = useAuthStore(s => s.user)
   const [open, setOpen] = useState(false), [error, setError] = useState("")
   if (user?.mode !== "cloud") return null
   return <>
-    <Button variant="ghost" size="sm" aria-label={`Notifications${summary?.count ? `, ${summary.count} unread` : ""}`} onClick={() => setOpen(true)}><Bell /><NotificationDot count={summary?.count ?? 0} /></Button>
+    <Button variant="ghost" size="sm" aria-label={`Notifications${summary?.count ? `, ${summary.count} unread` : ""}`} onClick={() => setOpen(true)}><Bell />{showLabel && <span>Notifications</span>}<NotificationDot count={summary?.count ?? 0} /></Button>
     <FocusDialog open={open} onOpenChange={setOpen} title="Notifications">
       <div className="space-y-4">
-        <Button variant="outline" render={<Link to="/friends" onClick={() => setOpen(false)} />}><Users />Review requests & invitations</Button>
+        <Button variant="outline" render={<Link to="/friends" onClick={() => {setOpen(false);onNavigate?.()}} />}><Users />Review requests & invitations</Button>
         <p className="text-sm text-muted-foreground">{summary?.requests ?? 0} friend requests · {summary?.invites ?? 0} split / savings invitations awaiting your response.</p>
         <div className="max-h-80 space-y-2 overflow-y-auto">
           {!summary?.events.length && <p className="text-sm text-muted-foreground">You’re all caught up.</p>}
