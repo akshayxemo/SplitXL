@@ -71,7 +71,7 @@ After verification, Account & Sync shows the profile QR and exact-email discover
 
 ## Migration and recovery
 
-Choose data in **Settings → Account & Sync → Choose data to sync**. Preview each owned space, logical byte estimate and entry count; optionally limit older personal history by date. A recovery snapshot is saved before uploads, and Download backup offers a normal account-scoped JSON file. No other local account's private records are uploaded. Split members and referenced categories are dependencies; linked local accounts are not uploaded as private profiles.
+**Sync now checks selected spaces only; it never selects the whole device.** Choose data in **Settings → Account & Sync → Choose data to sync**. Subsequent changes to selected spaces synchronize automatically online. Preview each owned space, logical byte estimate and entry count; optionally limit older personal history by date. A recovery snapshot is saved before uploads, and Data Export offers clearly labeled whole-device and account-scoped JSON backups. Recovery copies are under the bottom danger section. No other local account's private records are uploaded. Split members and referenced categories are dependencies; linked local accounts are not uploaded as private profiles.
 
 Uploads are bounded and resumable. If interrupted, use Resume migration. The same operation IDs make retries idempotent. The original financial/member IDs and allocated paise remain unchanged. Browser-specific account references map back to the selected workspace on another device.
 
@@ -81,9 +81,9 @@ Imported backups never restore sessions, invitations or privileged operations. W
 
 ## Friends and collaboration
 
-Local contact, Account found, Request sent and Connected are distinct states. Lookup is manual, by exact verified email, public ID or QR. A matched email never merges records. Confirm the profile before sending a request; acceptance can link an existing local contact without replacing notes/history. Request cancellation, decline and unfriend are available. Denied/unavailable cameras leave account-ID entry available.
+Local contact, Account found, Request sent and Connected are distinct states. Lookup is manual, by exact verified email, public ID or QR. A matched email never merges records. Confirm the profile before sending a request; acceptance can link an existing local contact without replacing notes/history. Request cancellation, decline and unfriend are available. The scanner requests the rear camera on HTTPS. Denied/unavailable cameras show permission guidance and leave QR-image upload and account-ID entry available. Browser/OS permission denial cannot be overridden by the app.
 
-The owner publishes a split privately, enables participant editing, then invites an accepted friend into an existing active member slot. The friend must accept the split invitation in Friends. Saved historical shares stay attached to that member. Name-only members remain valid; registered links have a badge.
+Adding a connected friend to a split or savings goal publishes it, enables participant editing and sends a separate invitation. The owner can also use Sharing to publish privately and invite an accepted friend into an existing active member slot. The friend must accept the invitation in Friends. They see the existing history after acceptance; past shares remain unchanged. A declined invitation softly removes the member without deleting history, even if the space has become read-only, and notifies the owner. Saved historical shares stay attached to that member. Name-only members remain valid; registered links have a badge.
 
 Accepted participants may view the shared ledger, add expenses/refunds/trip repayments and edit/delete their own ordinary entries. The owner manages membership, settings and final settlement. Payer and recorded-by identity are different. Final payment locks and historical review rules still apply. Disabling collaboration retains read access; removing an active registered member revokes server access. Their historical allocations remain. Removed/locked offline submissions stay as recoverable drafts.
 
@@ -91,7 +91,7 @@ Use separate browser profiles for different people collaborating simultaneously.
 
 ## Allowance, cleanup and deletion
 
-Each owner can upload **5,000,000 logical data bytes or 5,000 financial entries**, whichever is reached first. Personal expenses, split expenses/refunds/payments and savings entries count. Shared data charges the owner. Metadata, indexes, receipts, tombstones and provider overhead consume additional provider storage; this is not a disk-size guarantee.
+Each owner can upload **5,000,000 logical data bytes**. Personal expenses, split expenses/refunds/payments and savings entries contribute to logical bytes. The financial-entry count is informational; 5,000 entries is not a cutoff. Shared data charges the owner. Metadata, indexes, receipts, tombstones and provider overhead consume additional provider storage; this is not a disk-size guarantee.
 
 When full, local tracking continues. Uploads pause with Storage full, and space-reducing operations remain allowed. A participant sees that the owner's allowance is full. Provider read/write exhaustion is a different error with slower retries; deleting records does not reset daily provider quotas. Archiving does not free space.
 
@@ -109,3 +109,7 @@ Cloud account deletion requires typed confirmation. Owned cloud spaces must be r
 - Check light/dark, mobile/desktop, keyboard focus, nested date/calculator Apply/Cancel, empty states, QR fallback and actual denied camera permission on supported phones.
 - After caching a production preview, disconnect the origin, reload, write, reload again and verify the saved entry. Reconnect, sync and verify from the other device.
 - Run the full suite, emulator suite, lint and production build. Emulator success does not replace production OAuth, physical camera, deployed indexes or real-device verification.
+
+Savings collaboration follows the same invitation/read-access lifecycle as splits. Participants may add savings/spending and edit or delete entries they recorded; the owner manages target, membership, archive and deletion. Server validation checks the entire ledger, including backdated changes, so no client can overdraw shared savings. There are no savings settlement debts or individual ownership allocations.
+
+The notification bell, Friends badge, mobile More dot and Home attention link expose pending requests/invitations and accepted/declined updates. Account & Sync and outer split/savings cards show device-only, synced, pending and error states. Long selection lists are bounded on mobile; Home and savings/friend lists use pagination.
