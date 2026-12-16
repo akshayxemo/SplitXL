@@ -1,3 +1,4 @@
+import { pruneRecoveryCopies } from "./recovery-retention"
 import { toWire, localId } from "./wire"
 import { db } from "../db"
 import {
@@ -113,11 +114,9 @@ export async function createMigrationBackup(accountId: string) {
     spaces: choices.map(({ kind, entityId, name, records }) => ({ kind, entityId, name, records }))
   }
   const id = crypto.randomUUID()
-  await db.migrationBackups.put({
-    id,
-    accountId,
-    createdAt: new Date().toISOString(),
-    payload: snapshot
+  await db.transaction("rw", db.migrationBackups, async () => {
+    await db.migrationBackups.put({id,accountId,createdAt:new Date().toISOString(),payload:snapshot})
+    await pruneRecoveryCopies(accountId)
   })
   return id
 }
@@ -282,6 +281,8 @@ export async function resumeMigration(id: string) {
   )
 }
 export async function restoreMigrationBackup(id: string) {
+  const selected = await db.migrationBackups.get(id)
+  if (selected) await pruneRecoveryCopies(selected.accountId)
   const backup = await db.migrationBackups.get(id)
   if (!backup) throw new Error("Recovery snapshot not found.")
   const payload = backup.payload as { spaces: { records: CloudChange[] }[] }

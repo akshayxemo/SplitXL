@@ -1,3 +1,4 @@
+import { pruneRecoveryCopies } from "@/lib/cloud/recovery-retention"
 import { useEffect } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useAuthStore } from "@/stores/auth.store"
@@ -8,6 +9,13 @@ import { refreshConnections, listInvitations, refreshNotifications } from "@/lib
 
 export function CloudRuntime() {
   const user = useAuthStore((s) => s.user)
+  useEffect(() => {
+    if (!user?.accountId) return
+    const clean = () => { void pruneRecoveryCopies(user.accountId).catch(() => {}) }
+    clean()
+    const timer = setInterval(clean, 60 * 60 * 1000)
+    return () => clearInterval(timer)
+  }, [user?.accountId])
   const pending = useLiveQuery(
     () =>
       user?.mode === "cloud" ? db.syncOutbox.where("accountId").equals(user.accountId).count() : 0,
