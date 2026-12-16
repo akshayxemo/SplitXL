@@ -68,7 +68,7 @@ export function AppLayout() {
       <Icon className="size-4" />
       {label}
       {to === "/friends" && (
-        <NotificationDot count={notifications?.count ?? 0} />
+        <NotificationDot count={notifications?.requests ?? 0} />
       )}
     </NavLink>
   );
@@ -144,7 +144,7 @@ export function AppLayout() {
               <Icon className="size-5" />
               {label}
               {to === "/friends" && (
-                <NotificationDot count={notifications?.count ?? 0} />
+                <NotificationDot count={notifications?.requests ?? 0} />
               )}
             </NavLink>
           ))}

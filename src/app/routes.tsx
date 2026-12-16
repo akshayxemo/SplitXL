@@ -1,3 +1,4 @@
+import { NotificationsPage } from "@/features/cloud/NotificationsPage"
 import { ConnectPage } from "@/features/cloud/ConnectPage"
 import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes } from "react-router-dom"
@@ -95,6 +96,7 @@ export function AppRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
+          <Route path="/notifications" element={<NotificationsPage/>}/>
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/:id" element={<GroupDetailPage />} />
