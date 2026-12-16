@@ -146,3 +146,5 @@ Removing a cloud copy immediately stops uploads and clears its pending queue/che
 ## Release selection and rollback
 
 Use `v0.1.2-offline-stable` for compatible offline-only tracking and `v0.2.0-hybrid-rc.1` for the reviewed hybrid candidate. Tags do not change production automatically. See the [step-by-step Vercel deployment and rollback guide](docs/releases-and-rollback.md), including installed PWA updates and preservation of local data.
+
+**Release workflow:** `release/offline-stable` is a separate rollback release, not a branch to merge into hybrid main. Deploy its tag directly when switching production to offline mode. See [which branches should have pull requests](docs/releases-and-rollback.md#which-branch-should-have-a-pull-request).

@@ -5,9 +5,24 @@ Two independent releases are available:
 | Tag | Purpose |
 | --- | --- |
 | `v0.1.2-offline-stable` | Last pre-hybrid app plus database/backup compatibility. No Firebase sign-in, sync runtime or collaboration endpoints. |
-| `v0.2.0-hybrid-rc.1` | Accounts, offline synchronization and collaborative Splits/Savings release candidate, kept on `feat/hybrid-accounts-sync` for review. |
+| `v0.2.0-hybrid-rc.1` | Accounts, offline synchronization and collaborative Splits/Savings release candidate, merged into main after review. |
 
 Tags identify immutable commits; creating a tag does not switch the live website. Main already contained an earlier hybrid PR when these releases were prepared. The offline release is therefore on `release/offline-stable`, based on the last offline main commit, rather than reverting current main. Do not move or overwrite published tags; use a new version for fixes.
+
+## Which branch should have a pull request?
+
+**Do not open or merge `release/offline-stable` → `main`.** It is an independent release line, not a feature waiting to be merged. Its older README, package version, database initialization and absence of cloud code are intentional. Resolving those conflicts in favor of the offline branch can remove hybrid behavior; resolving them in favor of main makes the branch stop being offline-only.
+
+- For hybrid fixes, create a fresh branch from current `main`, then open that branch → `main`.
+- For offline-only fixes, branch from `release/offline-stable`, then open that branch → `release/offline-stable`. After testing, create a new offline tag; keep existing tags immutable.
+- To serve the offline app, deploy `v0.1.2-offline-stable` directly in Vercel. No Git merge, revert, force-push or reset of main is required.
+- If an offline-stable → main PR was opened accidentally, close it without merging. Do not use conflict resolution to combine the two release lines.
+
+The hybrid candidate has already been merged into main. Main includes schema-8 support and the offline-edit capture logic; the offline tag independently carries the matching database compatibility patch. There is no outstanding offline implementation commit that must be merged into hybrid main.
+
+## Quick offline switch
+
+The offline tag points to commit `1eac324d8237ea191ca2961b2d267631f08d92ab`. In Vercel, create a deployment using that commit SHA (or `release/offline-stable`, after checking its commit), verify the preview, then promote it to Production. Keep the same production domain and do not clear browser storage. Follow the complete steps below, including the PWA update prompt. Returning to hybrid uses a verified deployment from main or its release tag.
 
 ## Deploy a selected tag in Vercel
 

@@ -107,3 +107,5 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 
 - Keep `/notifications` as the full-page invitation/response surface. Retain at most 15 update messages, and never turn trimming into implicit invitation consent. Re-invites must reuse historical member IDs. Cloud deletion purges the remote root too; upload generations prevent stale operations from reaching a recreated cloud space.
 - Before cloud downloads, capture changes marked `offlineReleasePaused` by the offline stable build. Never silently discard edits made during rollback. Tags and deployment steps are in `docs/releases-and-rollback.md`; the offline release is independently based on the pre-hybrid main history, while hybrid fixes stay on the feature branch.
+
+- Never merge `release/offline-stable` into hybrid `main` to resolve release-line conflicts. Offline fixes target the offline release branch; hybrid fixes target main. Select an offline deployment using its immutable tag/commit. See `docs/releases-and-rollback.md`.
