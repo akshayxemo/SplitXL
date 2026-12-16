@@ -236,9 +236,13 @@ export async function resumeMigration(id: string) {
       getCloudActor()?.accountId !== checkpoint.accountId
     )
       throw new Error("Sign back into the migration account to resume.")
-    await applyRemoteRecords(space, result.records, result.head, false)
-    checkpoint.next += changes.length
-    await db.migrationCheckpoints.put(checkpoint)
+    await db.transaction("rw", db.tables, async()=>{
+      if(!(await db.migrationCheckpoints.get(id))||!(await db.syncSpaces.get(checkpoint.spaceId))?.enabled)
+        throw new Error("This upload was cancelled because its cloud copy was removed.")
+      await applyRemoteRecords(space!, result.records, result.head, false)
+      checkpoint.next += changes.length
+      await db.migrationCheckpoints.put(checkpoint)
+    })
   }
   const head = await cloudRequest<CloudHead>("spaces.finish", { spaceId: space.id })
   await db.transaction(
@@ -249,6 +253,8 @@ export async function resumeMigration(id: string) {
     db.migrationCheckpoints,
     async () => {
       suppressTransactionSync()
+      if(!(await db.migrationCheckpoints.get(id))||!(await db.syncSpaces.get(checkpoint.spaceId))?.enabled)
+        throw new Error("This upload was cancelled because its cloud copy was removed.")
       const pending = await db.syncOutbox.where("spaceId").equals(space!.id).sortBy("createdAt")
       const versions = new Map<string, number>()
       for (const operation of pending) {

@@ -1,3 +1,4 @@
+import { pruneDetachedSyncMetadata } from "@/lib/cloud/cleanup"
 import { firebaseConfigured, observeCloudAuth } from "@/lib/cloud/firebase"
 import { needsCloudSignIn } from "@/lib/cloud/auth-state"
 import { ConflictDetails } from "./ConflictDetails"
@@ -43,22 +44,18 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
     navigate = useNavigate()
   const binding = useLiveQuery(() => db.accountBindings.get(user.accountId), [user.accountId])
   const spaces = useLiveQuery(
-    () => db.syncSpaces.where("accountId").equals(user.accountId).toArray(),
+    () => db.syncSpaces.where("accountId").equals(user.accountId).filter(s=>s.enabled||!!s.cleanupPending).toArray(),
     [user.accountId]
   )
   const outbox = useLiveQuery(
     () => db.syncOutbox.where("accountId").equals(user.accountId).toArray(),
     [user.accountId]
   )
-  const checkpoints = useLiveQuery(
-    () =>
-      db.migrationCheckpoints
-        .where("accountId")
-        .equals(user.accountId)
-        .filter((c) => !c.complete)
-        .toArray(),
-    [user.accountId]
-  )
+  const checkpoints = useLiveQuery(async()=>{
+    const enabled=await db.syncSpaces.where("accountId").equals(user.accountId).filter(s=>s.enabled).toArray()
+    const ids=new Set(enabled.map(s=>s.id))
+    return db.migrationCheckpoints.where("accountId").equals(user.accountId).filter(c=>!c.complete&&ids.has(c.spaceId)).toArray()
+  },[user.accountId])
   const [login, setLogin] = useState(false),
     [qr, setQR] = useState(() =>
       Boolean(!dangerZone && user.remoteUid && !localStorage.getItem(`splitxl-qr-welcome:${user.remoteUid}`))
@@ -76,6 +73,7 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
     [discard, setDiscard] = useState<string | null>(null),
     [deleteAccount, setDeleteAccount] = useState(false),
     [deleteText, setDeleteText] = useState("")
+  useEffect(()=>{void pruneDetachedSyncMetadata(user.accountId).catch(()=>{})},[user.accountId])
   useEffect(() => {
     if (dangerZone || user.mode !== "cloud" || !firebaseConfigured) return
     return observeCloudAuth(remote => {
@@ -274,7 +272,7 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
                 <div key={space.id} className="space-y-2 rounded-xl border p-4">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                     <p className="min-w-0 break-words font-semibold">{space.name}</p>
-                    <span className="shrink-0"><SpaceSyncBadge space={space} /></span>
+                    <span className="shrink-0">{space.cleanupPending?<span className="text-xs font-semibold text-amber-700 dark:text-amber-300">Cleanup paused</span>:<SpaceSyncBadge space={space} />}</span>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {space.role === "owner" ? "Owned by you" : "Shared with you"}
@@ -285,10 +283,10 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
                   {space.error && (
                     <p className="text-sm text-amber-800 dark:text-amber-200">{space.error}</p>
                   )}
-                  {space.enabled && space.role === "owner" && (
+                  {(space.enabled || space.cleanupPending) && space.role === "owner" && (
                     <Button variant="outline" size="sm" className="h-auto min-h-10 max-w-full whitespace-normal text-left" onClick={() => setRemove(space)}>
                       <HardDrive />
-                      Remove cloud copy
+                      {space.cleanupPending?"Finish server cleanup":"Remove cloud copy"}
                     </Button>
                   )}
                 </div>
@@ -508,13 +506,15 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
           onOpenChange={(value) => {
             if (!value) setRemove(null)
           }}
-          title="Remove this cloud copy?"
+          title={remove?.cleanupPending?"Finish server cleanup?":"Remove this cloud copy?"}
           description={
-            remove?.collaborative
+            remove?.cleanupPending
+              ? "Cloud access is already removed. This retries deletion of remaining server records. Your device history stays intact."
+              : remove?.collaborative
               ? "This removes the shared split from the server for all participants. Existing device copies cannot be recalled. Export first. Your device copy remains available offline."
               : "Your device copy stays available offline. Other devices will no longer receive this cloud history. Export first if needed."
           }
-          confirmLabel="Remove cloud copy"
+          confirmLabel={remove?.cleanupPending?"Finish cleanup":"Remove cloud copy"}
           variant="destructive"
           onConfirm={async () => {
             if (remove) await removeCloudSpace(remove)
