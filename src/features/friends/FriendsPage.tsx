@@ -157,13 +157,14 @@ export function FriendsPage() {
             <Card size="sm">
               <CardContent className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-4">
                 <div className="min-w-0 flex-1 basis-40 break-words">
-                  <p className="font-medium">{friend.displayName}</p><FriendAccountAction friend={friend} />
+                  <p className="font-medium">{friend.displayName}</p><FriendAccountAction friend={friend} display="status" />
                   <p className="text-sm text-muted-foreground">
                     {[friend.email, friend.phone].filter(Boolean).join(" · ") || "No contact info"}
                   </p>
                   {friend.notes && <p className="text-xs text-muted-foreground mt-1">{friend.notes}</p>}
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <FriendAccountAction friend={friend}/>
                   {friend.isArchived && <StatusBadge status="archived" />}
                   <Button size="icon-sm" variant="ghost" aria-label="View friend" onClick={() => setViewFriend(viewFriend?.id === friend.id ? null : friend)}>
                     <Eye className="size-4" />

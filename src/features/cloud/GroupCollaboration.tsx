@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { db, type Group, type GroupMember, type Vault, type VaultMember } from "@/lib/db"
 import { useAuthStore } from "@/stores/auth.store"
-import { beginMigration, migrationChoices } from "@/lib/cloud/migration"
+import { beginMigration, migrationChoices, resumeMigration } from "@/lib/cloud/migration"
 import { synchronize } from "@/lib/cloud/sync"
 import { cloudRequest } from "@/lib/cloud/transport"
 import type { CloudHead } from "@/lib/cloud/protocol"
@@ -61,6 +61,13 @@ export function GroupCollaboration({ group, members, savings = false }: { group:
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SpaceSyncBadge space={space} />
+      {user.mode === "cloud" && owner && (!space?.enabled || space.migrationId) && <Button size="sm" variant="outline" disabled={busy} onClick={()=>run(async()=>{
+        if(space?.migrationId){await resumeMigration(space.migrationId);return}
+        const choice=(await migrationChoices(user.accountId)).find(c=>c.kind===(savings?"savings":"group")&&c.entityId===group.id)
+        if(!choice)throw new Error("Only the owner can upload this space.")
+        await beginMigration(user.accountId,[choice])
+      },`This ${label} is synced privately. Future changes sync automatically; members are not invited by this action.`)}><CloudUpload/>{busy?"Uploading…":space?.migrationId?"Resume upload":`Sync this ${label}`}</Button>}
+      {!open&&(message||error)&&<p role={error?"alert":"status"} className={`basis-full text-sm ${error?"text-destructive":"text-primary"}`}>{error||message}</p>}
       {space?.enabled && (
         <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold text-muted-foreground">
           <Users className="size-3.5" />
