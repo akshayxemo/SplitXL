@@ -67,7 +67,7 @@ An update keeps the current local session. The dismissible introduction offers C
 
 Registration and first cloud sign-in need connectivity. Email registration sends verification; cloud APIs require verified accounts. Google sign-in uses Google's verified email status. Password reset is available from the sign-in dialog. A cached local account still opens offline after sign-in; an expired/revoked Firebase session pauses synchronization and asks for reconnection without deleting drafts.
 
-After verification, Account & Sync shows the profile QR and exact-email discovery switch. A QR contains only the app origin and public profile ID. Email lookup returns public name/ID, never the email or financial records. Phone numbers stay local contact information.
+After verification, Account & Sync shows the profile QR and exact-email discovery switch. New QRs contain only the public profile ID. Older profile URLs are parsed for that ID without visiting their host, so preview/production links remain portable. Email lookup returns public name/ID, never the email or financial records. Phone numbers stay local contact information.
 
 ## Migration and recovery
 
