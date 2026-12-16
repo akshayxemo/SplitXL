@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto"
 import { z } from "zod"
-import { CloudError, type CloudHead, type StoredRecord, type CloudNotification } from "../src/lib/cloud/protocol.js"
+import { CloudError, NOTIFICATION_LIMIT, type CloudHead, type StoredRecord, type CloudNotification } from "../src/lib/cloud/protocol.js"
 import type { CloudStore, StoreTransaction } from "./store.js"
 import { applyChanges, pairKey, readable, spacePath, entryPath } from "./sync-service.js"
 export interface VerifiedActor {
@@ -23,6 +23,7 @@ interface Relationship {
   updatedAt: string
 }
 interface Invitation {
+  createdAt?: string
   kind?: "group" | "savings"
   id: string
   spaceId: string
@@ -54,12 +55,12 @@ async function limited(
   if (count >= limit) throw new CloudError("rate", "Too many requests. Try again later.")
   tx.set(id, { hour: now, count: count + 1 })
 }
-async function notify(tx: StoreTransaction, uid: string, message: string, kind: CloudNotification["kind"] = "update") {
+async function notify(tx: StoreTransaction, uid: string, message: string, kind: CloudNotification["kind"] = "update", details: Pick<CloudNotification,"spaceId"|"referenceId"> = {}) {
   const previous = await tx.get<{ events?: CloudNotification[] }>(`notifications/${uid}`)
   const now = new Date().toISOString()
   tx.set(`notifications/${uid}`, {
     updatedAt: now,
-    events: [...(previous?.events ?? []), { id: randomBytes(12).toString("hex"), kind, message, createdAt: now }].slice(-30)
+    events: [...(previous?.events ?? []), { id: randomBytes(12).toString("hex"), kind, message, createdAt: now, ...details }].slice(-NOTIFICATION_LIMIT)
   })
 }
 export function socialService(store: CloudStore) {
@@ -67,8 +68,8 @@ export function socialService(store: CloudStore) {
     async notifications(uid: string, markRead = false) {
       return store.transaction(async tx => {
         const document = await tx.get<{ events?: CloudNotification[] }>(`notifications/${uid}`)
-        const events = document?.events ?? []
-        if (markRead) tx.set(`notifications/${uid}`, { updatedAt: new Date().toISOString(), events: events.map(event => ({ ...event, read: true })) })
+        const events = (document?.events ?? []).slice(-NOTIFICATION_LIMIT)
+        if (markRead || (document?.events?.length ?? 0) > NOTIFICATION_LIMIT) tx.set(`notifications/${uid}`, { updatedAt: new Date().toISOString(), events: events.map(event => ({ ...event, ...(markRead ? {read:true} : {}) })) })
         return markRead ? events.map(event => ({ ...event, read: true })) : events
       })
     },
@@ -147,7 +148,7 @@ export function socialService(store: CloudStore) {
           updatedAt: new Date().toISOString()
         }
         tx.set(`relationships/${id}`, relationship)
-        await notify(tx, target.uid, "You have a new friend request. Review it in Friends.", "friend-request")
+        await notify(tx, target.uid, "You have a new friend request.", "friend-request", {referenceId:id})
         return relationship
       })
     },
@@ -195,6 +196,7 @@ export function socialService(store: CloudStore) {
               profile = await tx.get<Profile>(`profiles/${peerUid}`)
             return {
               id: row.id,
+              updatedAt: row.updatedAt,
               peerUid,
               ...(profile
                 ? publicProfile(profile)
@@ -258,6 +260,7 @@ export function socialService(store: CloudStore) {
             id: `invite-${randomBytes(12).toString("hex")}`,
             spaceId,
             epoch: head.epoch,
+            generation: head.generation,
             changes: [
               {
                 table: memberTable,
@@ -275,13 +278,14 @@ export function socialService(store: CloudStore) {
           spaceId,
           memberId,
           kind: head.kind as "group" | "savings",
+          createdAt: new Date().toISOString(),
           name: head.name,
           from: inviter?.displayName ?? "Split owner",
           toUid: target.uid,
           status: "pending"
         }
         tx.set(`invitations/${id}`, invitation)
-        await notify(tx, target.uid, `${invitation.from} invited you to ${invitation.kind === "savings" ? "savings goal" : "split"} “${head.name}”. Review it in Friends.`, "invitation")
+        await notify(tx, target.uid, `${invitation.from} invited you to ${invitation.kind === "savings" ? "savings goal" : "split"} “${head.name}”. Review it in Notifications.`, "invitation", {referenceId:id,spaceId})
         return invitation
       })
     },
@@ -314,12 +318,12 @@ export function socialService(store: CloudStore) {
           const table = head.kind === "savings" ? "vaultMembers" : "groupMembers"
           const stored = await tx.get<StoredRecord>(entryPath(head.id, table, invitation.memberId))
           if (stored?.data) await applyChanges(tx, head, {
-            id: `decline-${randomBytes(12).toString("hex")}`, spaceId: head.id, epoch: head.epoch,
+            id: `decline-${randomBytes(12).toString("hex")}`, spaceId: head.id, epoch: head.epoch, generation: head.generation,
             changes: [{ table, id: invitation.memberId, baseVersion: stored.version, data: { ...stored.data, isActive: false, updatedAt: new Date().toISOString() } }]
           }, head.ownerUid, invitation.memberId)
         }
         const person = await tx.get<Profile>(`profiles/${uid}`)
-        await notify(tx, head.ownerUid, `${person?.displayName ?? "A member"} ${accept ? "accepted" : "declined"} the invitation to “${head.name}”.${accept ? "" : " Their member slot was removed; historical entries remain."}`)
+        await notify(tx, head.ownerUid, `${person?.displayName ?? "A member"} ${accept ? "accepted" : "declined"} the invitation to “${head.name}”.${accept ? "" : " Their member slot was removed; historical entries remain."}`, "update", {spaceId:head.id,referenceId:id})
         return { ok: true }
       })
     },

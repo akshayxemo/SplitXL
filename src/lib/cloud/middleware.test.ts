@@ -391,3 +391,12 @@ it("removes only unused device defaults when downloading cloud categories", asyn
   expect(await db.categories.get("cloud-default")).toBeDefined()
   expect(await db.syncOutbox.count()).toBe(0)
 })
+it("does not queue derived root timestamps alongside independent new expenses",async()=>{
+  await db.groups.put({id:"g",name:"Trip",status:"active",createdByAccountId:"a",createdAt:now,updatedAt:now})
+  await db.syncSpaces.put({...space,id:"group-g",kind:"group",entityId:"g"})
+  setCloudActor({accountId:"a",uid:"u"})
+  await db.groups.update("g",{updatedAt:"2026-12-16T00:00:00.000Z"})
+  expect(await db.syncOutbox.count()).toBe(0)
+  await db.groups.update("g",{name:"Edited settings"})
+  expect(await db.syncOutbox.count()).toBe(1)
+})

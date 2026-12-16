@@ -295,8 +295,7 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
             {checkpoints?.map((c) => (
               <div key={c.id} className="rounded-xl border border-amber-500/30 p-3 text-sm">
                 <p>
-                  Migration paused: {c.next} of {c.snapshot.length} records uploaded. Your original
-                  device data is retained.
+                  Uploading: {c.next} of {c.snapshot.length} records. Upload resumes automatically online; your device data is safe.
                 </p>
                 <Button
                   className="mt-2"
@@ -306,11 +305,11 @@ export function AccountSyncPanel({ dangerZone = false }: { dangerZone?: boolean 
                     run(async () => {
                       await resumeMigration(c.id)
                       await refreshUsage()
-                    }, "Migration complete.")
+                    }, "Upload complete.")
                   }
                 >
                   <RefreshCw />
-                  Resume migration
+                  Retry upload
                 </Button>
               </div>
             ))}

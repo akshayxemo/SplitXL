@@ -106,7 +106,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .int()
             .nonnegative()
             .parse(body.epoch ?? 0),
-          body.after ? safeId.parse(body.after) : undefined
+          body.after ? safeId.parse(body.after) : undefined,
+          body.generation ? z.string().uuid().parse(body.generation) : undefined
         )
         break
       case "spaces.collaborate":

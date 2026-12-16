@@ -1,15 +1,14 @@
+import { Link } from "react-router-dom"
 import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Check, RefreshCw, Search, UserPlus, X, UserRoundCheck } from "lucide-react"
+import { Check, RefreshCw, Search, UserPlus, X, UserRoundCheck, Bell } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { db, type Friend } from "@/lib/db"
 import { useAuthStore } from "@/stores/auth.store"
 import { listInvitations, refreshConnections, respondFriend } from "@/lib/cloud/social"
-import { cloudRequest } from "@/lib/cloud/transport"
-import { synchronize } from "@/lib/cloud/sync"
 import type { FriendConnection } from "@/lib/cloud/protocol"
 import { IdentityDialog } from "./IdentityDialog"
 
@@ -197,53 +196,7 @@ export function FriendsCloudPanel() {
             </div>
           </div>
         ))}
-        {invitations
-          .filter((i) => i.status === "pending")
-          .map((invitation) => (
-            <div
-              key={invitation.id}
-              className="space-y-3 rounded-xl border border-primary/25 bg-primary/5 p-4"
-            >
-              <p className="font-semibold">{invitation.name}</p>
-              <p className="text-sm text-muted-foreground">
-                {invitation.from} invited you to view this {invitation.kind === "savings" ? "savings goal’s" : "split’s"} full history and participate when
-                collaboration is on.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      await cloudRequest("invitations.respond", { id: invitation.id, accept: true })
-                      await synchronize()
-                      await refresh()
-                    })
-                  }
-                >
-                  <Check />
-                  Accept invitation
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      await cloudRequest("invitations.respond", {
-                        id: invitation.id,
-                        accept: false
-                      })
-                      await refresh()
-                    })
-                  }
-                >
-                  <X />
-                  Decline
-                </Button>
-              </div>
-            </div>
-          ))}
+        <Link to="/notifications" className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><Bell className="size-4"/>View notifications & split invitations</Link>
         <p className="text-xs text-muted-foreground">Accepted accounts appear in your friends list below, ready to select as members. Disconnect an account from its contact card; historical entries remain.</p>
         {error && (
           <p role="alert" className="text-sm text-destructive">

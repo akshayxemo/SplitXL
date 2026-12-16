@@ -56,8 +56,8 @@ export function MemberForm({vaultId,member,onClose}:{vaultId:string;member?:Vaul
   return <FocusDialog open onOpenChange={open=>{if(!open&&!pending)onClose()}} title={member?"Rename member":"Add member"}><form className="space-y-5" onSubmit={e=>{e.preventDefault();void save(async()=>{
       const friend = friendId ? await db.friends.get(friendId) : undefined
       if (friend?.linkedRemoteUid) await prepareSharedSpace("savings", vaultId)
-      const previous = friend?.linkedRemoteUid ? await db.vaultMembers.where("vaultId").equals(vaultId).filter(m=>m.isActive&&m.linkedRemoteUid===friend.linkedRemoteUid).first() : undefined
-      const saved = previous ?? await saveVaultMember(vaultId,accountId,friend?.displayName??name,member?.id,member?.isActive??true,friend?{linkedFriendId:friend.id,linkedRemoteUid:friend.linkedRemoteUid}:undefined)
+      const previous = friend?.linkedRemoteUid ? await db.vaultMembers.where("vaultId").equals(vaultId).filter(m=>m.linkedRemoteUid===friend.linkedRemoteUid).first() : undefined
+      const saved = previous?.isActive ? previous : await saveVaultMember(vaultId,accountId,friend?.displayName??name,previous?.id??member?.id,previous?true:member?.isActive??true,friend?{linkedFriendId:friend.id,linkedRemoteUid:friend.linkedRemoteUid}:undefined)
       if (friend?.linkedRemoteUid && friend.publicId) await inviteConnectedMember("savings",vaultId,saved.id,friend.publicId)
     })}}>
     {!member&&user.mode==="cloud"&&<Button type="button" variant="outline" onClick={()=>setLookup(true)}><ScanLine/>Find account / scan QR</Button>}

@@ -149,6 +149,7 @@ export async function beginMigration(accountId: string, choices: MigrationChoice
       role: "owner",
       revision: existing?.revision ?? 0,
       epoch: head.epoch,
+      generation: head.generation,
       status: "pending"
     }
     const changes = choice.records.map((change) => ({
@@ -173,6 +174,7 @@ export async function beginMigration(accountId: string, choices: MigrationChoice
             id: crypto.randomUUID(),
             spaceId: head.id,
             epoch: head.epoch,
+      generation: head.generation,
             changes: batch,
             sequence: ++sequence,
             accountId,
@@ -227,6 +229,7 @@ export async function resumeMigration(id: string) {
         id: `${checkpoint.id}-${checkpoint.next}`,
         spaceId: space.id,
         epoch: space.epoch,
+        generation: space.generation,
         changes,
         bootstrap: true
       }

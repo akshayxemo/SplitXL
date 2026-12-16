@@ -48,6 +48,11 @@ describe.skipIf(!enabled)("Firebase emulator integration", () => {
   async function request(action: string, body: Record<string, unknown>, authorization = token) {
     let status = 200,
       result: Record<string, unknown> = {}
+    if(action==="sync.push"&&body.operation){
+      const operation=body.operation as {spaceId:string;generation?:string}
+      const head=(await adminDatabase().doc(`spaces/${operation.spaceId}`).get()).data()
+      body={...body,operation:{...operation,generation:operation.generation??head?.generation}}
+    }
     const req = {
       method: "POST",
       query: { action },
@@ -230,6 +235,26 @@ describe.skipIf(!enabled)("Firebase emulator integration", () => {
         createdByUid: peerUid
       })
       expect(ownerProfile.result.uid).toBe(uid)
+      const parallel=await Promise.all([token,peerToken].map((authorization,index)=>request("sync.push",{operation:{id:`parallel-${index}`,spaceId,epoch:1,changes:[{table:"transactions",id:`parallel-${index}`,baseVersion:0,data:{...expense,id:`parallel-${index}`,amountPaise:100,allocatedShares:{m0:50,m1:50}}}]}},authorization)))
+      expect(parallel.map(response=>response.status)).toEqual([200,200])
+      const activeMembers=async()=>{
+        const snapshot=await request("sync.pull",{spaceId,cursor:0,epoch:0})
+        return (snapshot.result.records as {table:string;recordId:string;version:number;data:Record<string,unknown>}[]).find(row=>row.table==="groupMembers"&&row.recordId==="m1")!
+      }
+      const setActive=async(isActive:boolean)=>{
+        const member=await activeMembers()
+        expect((await request("sync.push",{operation:{id:crypto.randomUUID(),spaceId,epoch:1,changes:[{table:"groupMembers",id:"m1",baseVersion:member.version,data:{...member.data,isActive}}]}})).status).toBe(200)
+      }
+      await setActive(false)
+      await setActive(true)
+      const retryInvite=await request("spaces.invite",{spaceId,memberId:"m1",publicId:peerProfile.result.publicId})
+      expect((await request("invitations.respond",{id:retryInvite.result.id,accept:false},peerToken)).status).toBe(200)
+      expect((await activeMembers()).data.isActive).toBe(false)
+      await setActive(true)
+      const reinvite=await request("spaces.invite",{spaceId,memberId:"m1",publicId:peerProfile.result.publicId})
+      expect(reinvite.status).toBe(200)
+      expect((await request("invitations.respond",{id:reinvite.result.id,accept:true},peerToken)).status).toBe(200)
+      expect((await activeMembers()).data.isActive).toBe(true)
       await request("spaces.collaborate", { spaceId, enabled: false })
       expect((await request("sync.pull", { spaceId, cursor: 0, epoch: 0 }, peerToken)).status).toBe(
         200
@@ -285,7 +310,12 @@ describe.skipIf(!enabled)("Firebase emulator integration", () => {
     }
   }, 30000)
   it("uses real Firestore transactions for idempotency and rejects stale concurrent edits", async () => {
-    const sync = syncService(firestoreStore),
+    const service=syncService(firestoreStore)
+    const sync={...service,push:async(uid:string,input:unknown)=>{
+      const op=input as {spaceId:string;generation?:string}
+      const head=(await adminDatabase().doc(`spaces/${op.spaceId}`).get()).data()
+      return service.push(uid,{...op,generation:op.generation??head?.generation})
+    }},
       spaceId = `personal-${suffix}`
     await sync.create(uid, {
       id: spaceId,

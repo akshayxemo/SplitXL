@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { CloudUpload, Settings2, UserPlus, RefreshCw, Users, ScanLine } from "lucide-react"
 import { Link } from "react-router-dom"
@@ -44,6 +44,9 @@ export function GroupCollaboration({ group, members, savings = false }: { group:
         .toArray(),
     [user.accountId]
   )
+  useEffect(()=>{
+    if(user.mode==="cloud"&&space?.enabled&&navigator.onLine)void synchronize().catch(()=>{})
+  },[group.id,user.mode,user.accountId,space?.enabled])
   const owner = space?.role === "owner" || (!space && ownerAccountId === user.accountId)
   async function run(action: () => Promise<unknown>, success?: string) {
     setBusy(true)

@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+export const NOTIFICATION_LIMIT = 15
 export const CLOUD_BYTES = 5_000_000
 export const LOCAL_CLOUD_TABLES = [
   "accountBindings",
@@ -41,6 +42,8 @@ export interface AccountBinding {
   updatedAt: string
 }
 export interface SyncSpace {
+  offlineReleasePaused?: boolean
+  generation?: string
   cleanupPending?: boolean
   id: string
   accountId: string
@@ -81,6 +84,7 @@ export const operationSchema = z.object({
   spaceId: z.string().min(1).max(150),
   epoch: z.number().int().nonnegative(),
   changes: z.array(changeSchema).min(1).max(100),
+  generation: z.string().uuid().optional(),
   bootstrap: z.boolean().optional()
 })
 export type CloudOperation = z.infer<typeof operationSchema>
@@ -124,8 +128,11 @@ export interface FriendConnection {
   displayName: string
   status: "incoming" | "outgoing" | "accepted"
   friendId?: string
+  updatedAt?: string
 }
 export interface CloudNotification {
+  referenceId?: string
+  spaceId?: string
   kind?: "friend-request" | "invitation" | "update"
   id: string
   message: string
@@ -133,6 +140,7 @@ export interface CloudNotification {
   read?: boolean
 }
 export interface SplitInvitation {
+  createdAt?: string
   kind?: "group" | "savings"
   accountId?: string
   uid?: string
@@ -153,6 +161,7 @@ export interface StoredRecord {
   changedAt: number
 }
 export interface CloudHead {
+  generation?: string
   id: string
   ownerUid: string
   ownerAccountId: string

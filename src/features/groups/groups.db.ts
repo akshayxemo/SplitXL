@@ -189,9 +189,14 @@ export async function addGroupMemberFromFriend(input: {
   if (!friend || friend.isArchived) throw new Error("Friend not found.")
 
   const existing = await db.groupMembers
-    .filter((m) => m.groupId === input.groupId && m.linkedFriendId === input.friendId && m.isActive)
+    .filter((m) => m.groupId === input.groupId && (m.linkedFriendId === input.friendId || (!!friend.linkedRemoteUid && m.linkedRemoteUid === friend.linkedRemoteUid)))
     .first()
-  if (existing) throw new Error("Friend is already a member of this group.")
+  if (existing?.isActive) throw new Error("Friend is already a member of this group.")
+  if (existing) {
+    const restored={...existing,isActive:true,linkedFriendId:friend.id,displayName:friend.displayName,updatedAt:new Date().toISOString()}
+    await db.groupMembers.put(restored)
+    return restored
+  }
 
   const now = new Date().toISOString()
   const member: GroupMember = {

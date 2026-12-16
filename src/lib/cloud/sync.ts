@@ -1,3 +1,5 @@
+import { captureOfflineReleaseEdits } from "./offline-resume"
+import { repairBenignQueuedChanges } from "./repair-queue"
 import { detachCloudMetadata } from "./cleanup"
 import { fromWire, localId, toWire, wireId } from "./wire"
 import { db } from "../db"
@@ -46,7 +48,7 @@ export async function applyRemoteRecords(
   await db.transaction("rw", db.tables, async () => {
     suppressTransactionSync()
     const currentSpace = await db.syncSpaces.get(space.id)
-    if (currentSpace && (!currentSpace.enabled || currentSpace.epoch !== space.epoch)) return
+    if (currentSpace && (!currentSpace.enabled || currentSpace.epoch !== space.epoch || currentSpace.generation !== space.generation)) return
     const pending = await db.syncOutbox.where("spaceId").equals(space.id).toArray()
     const dirty = new Set(
       pending
@@ -103,6 +105,7 @@ export async function applyRemoteRecords(
           id: crypto.randomUUID(),
           spaceId: space.id,
           epoch: head.epoch,
+      generation: head.generation,
           accountId: space.accountId,
           uid: space.uid,
           createdAt: new Date().toISOString(),
@@ -184,6 +187,7 @@ export async function applyRemoteRecords(
       ...space,
       revision: ackId ? space.revision : head.revision,
       epoch: head.epoch,
+      generation: head.generation,
       collaborative: head.collaborative,
       status: ackId && !remaining.length ? "syncing" : status,
       lastSyncedAt: ackId ? space.lastSyncedAt : new Date().toISOString(),
@@ -192,25 +196,35 @@ export async function applyRemoteRecords(
   })
 }
 let running: Promise<void> | null = null
+let rerunRequested = false
 let serviceRetryAt = 0
 let notified: { uid: string; heads: CloudHead[] } | null = null
 export function notifiedHeads(uid: string, heads: CloudHead[]) {
   notified = { uid, heads }
 }
 export function synchronize() {
-  if (running) return running
-  running = runSync().finally(() => {
-    running = null
-  })
+  if (running) {rerunRequested=true;return running}
+  running = (async()=>{
+    do {rerunRequested=false;await runSync()} while(rerunRequested)
+  })().finally(() => { running = null })
   return running
 }
 async function runSync() {
   const actor = getCloudActor()
   if (!actor || !navigator.onLine || Date.now() < serviceRetryAt) return
+  await captureOfflineReleaseEdits(actor.accountId,actor.uid)
+  let resumed=false
+  const uploads=await db.migrationCheckpoints.where("accountId").equals(actor.accountId).filter(c=>c.uid===actor.uid&&!c.complete).toArray()
+  for(const upload of uploads){
+    const space=await db.syncSpaces.get(upload.spaceId)
+    if(!space?.enabled)continue
+    try {await (await import("./migration")).resumeMigration(upload.id);resumed=true}
+    catch(error){await db.syncSpaces.update(upload.spaceId,{status:error instanceof CloudError&&error.code==="full"?"full":"pending",error:error instanceof Error?error.message:"Upload will retry when online."})}
+  }
   let heads: CloudHead[]
   try {
     heads =
-      notified?.uid === actor.uid
+      !resumed && notified?.uid === actor.uid
         ? notified.heads.filter(
             (head) => !head.deleted && (head.ready || head.ownerUid === actor.uid)
           )
@@ -258,8 +272,9 @@ async function runSync() {
       }
       await db.syncSpaces.put(space)
     }
-    if (!space.enabled || space.migrationId) continue
+    if (!space.enabled || space.migrationId || space.offlineReleasePaused) continue
     try {
+      await repairBenignQueuedChanges(space)
       const pending = (
         await db.syncOutbox.where("spaceId").equals(space.id).sortBy("createdAt")
       ).sort(
@@ -336,7 +351,8 @@ async function runSync() {
       let result = await cloudRequest<PullResult>("sync.pull", {
         spaceId: space.id,
         cursor: space.revision,
-        epoch: space.epoch
+        epoch: space.epoch,
+        generation: space.generation
       })
       const reset = result.reset,
         records = new Map(result.records.map((record) => [record.id, record]))
@@ -345,7 +361,8 @@ async function runSync() {
           spaceId: space.id,
           cursor: result.cursor,
           after: result.after,
-          epoch: result.head.epoch
+          epoch: result.head.epoch,
+          generation: result.head.generation
         })
         for (const record of result.records) records.set(record.id, record)
       }

@@ -120,6 +120,12 @@ export function installSyncMiddleware(db: Dexie) {
                   space = enabled.find((s) => s.kind === "group" && row.groupId === s.entityId)
                 if (!space) continue
                 const old = before[i]
+                // Recency is derived from the ledger. Do not make independent entries conflict
+                // merely because their helpers touched the root's updatedAt timestamp.
+                if (old && values[i] && ["groups","vaults"].includes(name)) {
+                  const fields=new Set([...Object.keys(old),...Object.keys(values[i]!)])
+                  if ([...fields].every(key=>key==="updatedAt"||JSON.stringify(old[key])===JSON.stringify(values[i]![key]))) continue
+                }
                 if (space.role !== "owner") {
                   if (
                     !space.collaborative ||
@@ -194,6 +200,7 @@ export function installSyncMiddleware(db: Dexie) {
                       id,
                       spaceId: space.id,
                       epoch: space.epoch,
+                      generation: space.generation,
                       changes: [change],
                       sequence: Math.max(0, ...queued.map((op) => op.sequence ?? 0)) + 1,
                       accountId: actor.accountId,

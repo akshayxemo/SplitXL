@@ -1,6 +1,7 @@
+import { repairBenignQueuedChanges } from "./repair-queue"
 import { db } from "../db"
 import { getCloudActor } from "./context"
-import { beginMigration, migrationChoices } from "./migration"
+import { beginMigration, migrationChoices, resumeMigration } from "./migration"
 import { synchronize } from "./sync"
 import { cloudRequest } from "./transport"
 import type { CloudHead } from "./protocol"
@@ -17,7 +18,10 @@ export async function prepareSharedSpace(kind: "group" | "savings", entityId: st
     space = await db.syncSpaces.get(choice.id)
   }
   if (!space || space.role !== "owner") throw new Error("Only the owner can invite members.")
+  await repairBenignQueuedChanges(space)
+  if(space.migrationId)await resumeMigration(space.migrationId)
   await synchronize()
+  space=(await db.syncSpaces.get(space.id))!
   const pending = await db.syncOutbox.where("spaceId").equals(space.id).count()
   if (pending || space.migrationId) throw new Error("Finish or resolve this space’s pending upload in Account & Sync, then retry the invitation.")
   if (!space.collaborative) {

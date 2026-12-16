@@ -11,7 +11,12 @@ let store: MemoryCloudStore,
   social: ReturnType<typeof socialService>
 beforeEach(() => {
   store = new MemoryCloudStore()
-  sync = syncService(store)
+  const service=syncService(store)
+  sync = {...service,push:(uid,input)=>{
+    const op=input as {spaceId:string;generation?:string}
+    const head=store.data.get(`spaces/${op.spaceId}`) as CloudHead|undefined
+    return service.push(uid,{...op,generation:op.generation??head?.generation})
+  }}
   social = socialService(store)
 })
 const change = (
@@ -459,4 +464,26 @@ it("shares savings by invitation, guards entry authorship and keeps full chronol
   await social.respondInvite("sam",renewed.id,false)
   expect((store.data.get(entryPath(spaceId,"vaultMembers",member.id)) as StoredRecord).data?.isActive).toBe(false)
   expect((store.data.get(entryPath(spaceId,"vaultEntries","by-sam")) as StoredRecord).data?.amountPaise).toBe(500)
+})
+
+it("bounds server notification history to fifteen and cleans up older stored messages",async()=>{
+  store.data.set("notifications/owner",{events:Array.from({length:30},(_,i)=>({id:String(i),message:"Update",createdAt:now}))})
+  expect((await social.notifications("owner")).map(e=>e.id)).toEqual(Array.from({length:15},(_,i)=>String(i+15)))
+  expect((store.data.get("notifications/owner") as {events:unknown[]}).events).toHaveLength(15)
+})
+it("fully purges a cloud space and rejects an old offline operation after re-publication",async()=>{
+  await group()
+  const original=store.data.get("spaces/group-g") as CloudHead
+  const stale={id:"old-offline",spaceId:original.id,epoch:original.epoch,generation:original.generation,changes:[change("transactions","stale",expense("stale"))]}
+  store.data.set("notifications/owner",{events:[{id:"related",spaceId:original.id,message:"Trip",createdAt:now},{id:"unrelated",message:"Friend accepted",createdAt:now}]})
+  store.data.set("invitations/old",{id:"old",spaceId:original.id,toUid:"peer",status:"pending"})
+  await sync.cleanup("owner",original.id)
+  while((await sync.purge("owner",original.id)).more){ /* bounded batches */ }
+  expect([...store.data.keys()].some(key=>key===`spaces/${original.id}`||key.startsWith(`spaces/${original.id}/`))).toBe(false)
+  expect(store.data.has("invitations/old")).toBe(false)
+  expect((await social.notifications("owner")).map(e=>e.id)).toEqual(["unrelated"])
+  await group()
+  const replacement=store.data.get("spaces/group-g") as CloudHead
+  expect(replacement.generation).not.toBe(original.generation)
+  await expect(syncService(store).push("owner",stale)).rejects.toThrow("earlier cloud copy")
 })

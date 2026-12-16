@@ -142,3 +142,7 @@ From any owned split, **Sync this split** uploads only that split privately; sub
 New profile QRs contain only the public account ID, so they work across preview/production URLs. Older `/connect/<account-ID>` QRs remain readable: SplitXL extracts the ID without visiting the encoded host, then looks it up in the current backend and asks you to confirm the profile. Image decoding failures and unrelated QR contents have separate messages. Scan requests camera permission directly from the tap; browser and phone permissions must both allow access.
 
 Removing a cloud copy immediately stops uploads and clears its pending queue/checkpoint while keeping device history. If final server cleanup is interrupted, Account & Sync shows **Finish server cleanup** to retry. Device-only tombstones stay internal and are not listed as selected sync spaces. Friend connection actions live with the card’s other action buttons; the contact badge only describes its type.
+
+## Release selection and rollback
+
+Use `v0.1.2-offline-stable` for compatible offline-only tracking and `v0.2.0-hybrid-rc.1` for the reviewed hybrid candidate. Tags do not change production automatically. See the [step-by-step Vercel deployment and rollback guide](docs/releases-and-rollback.md), including installed PWA updates and preservation of local data.
