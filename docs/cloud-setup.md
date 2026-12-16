@@ -71,13 +71,13 @@ After verification, Account & Sync shows the profile QR and exact-email discover
 
 ## Migration and recovery
 
-**Sync now checks selected spaces only; it never selects the whole device.** Choose data in **Settings → Account & Sync → Choose data to sync**. Subsequent changes to selected spaces synchronize automatically online. Preview each owned space, logical byte estimate and entry count; optionally limit older personal history by date. A recovery snapshot is saved before uploads, and Data Export offers clearly labeled whole-device and account-scoped JSON backups. Recovery copies are under the bottom danger section. No other local account's private records are uploaded. Split members and referenced categories are dependencies; linked local accounts are not uploaded as private profiles.
+**Sync now checks selected spaces only; it never selects the whole device.** Choose data in **Settings → Account & Sync → Choose data to sync**. Subsequent changes to selected spaces synchronize automatically online. Preview each owned space, logical byte estimate and entry count; optionally limit older personal history by date. A recovery snapshot is saved before uploads, and Data Export offers clearly labeled whole-device and account-scoped JSON backups. Automatic recovery copies are in Data Import. No other local account's private records are uploaded. Split members and referenced categories are dependencies; linked local accounts are not uploaded as private profiles.
 
 Uploads are bounded and resumable. If interrupted, use Resume migration. The same operation IDs make retries idempotent. The original financial/member IDs and allocated paise remain unchanged. Browser-specific account references map back to the selected workspace on another device.
 
 Local financial differences are never silently overwritten. Needs attention displays your draft and current server record. Submit my correction validates against the latest revision; Use server version saves a local recovery snapshot first and discards related drafts to those records. Other independent entries remain.
 
-Imported backups never restore sessions, invitations or privileged operations. While cloud workspaces exist, import creates a separate offline copy with remapped domain IDs. To upload it later, explicitly set up/select sync. Restore recovery snapshots only after removing cloud copies, to avoid replaying old local history into a live shared ledger.
+Imported backups never restore sessions, invitations or privileged operations. While cloud workspaces exist, import creates a separate offline copy with remapped domain IDs. To upload it later, explicitly set up/select sync. Restore recovery copies only after removing enabled cloud copies for that account, to avoid replaying old records into a shared ledger. Restoring saved versions keeps records created afterward.
 
 ## Friends and collaboration
 
@@ -113,3 +113,5 @@ Cloud account deletion requires typed confirmation. Owned cloud spaces must be r
 Savings collaboration follows the same invitation/read-access lifecycle as splits. Participants may add savings/spending and edit or delete entries they recorded; the owner manages target, membership, archive and deletion. Server validation checks the entire ledger, including backdated changes, so no client can overdraw shared savings. There are no savings settlement debts or individual ownership allocations.
 
 The notification bell, Friends badge, mobile More dot and Home attention link expose pending requests/invitations and accepted/declined updates. Account & Sync and outer split/savings cards show device-only, synced, pending and error states. Long selection lists are bounded on mobile; Home and savings/friend lists use pagination.
+
+Automatic local recovery is a temporary device safety net before cloud uploads or discarding a conflicted draft. Data Import shows up to five copies per account, each retained for at most five days; cleanup runs when the app opens, while running, and when another copy is created. It restores saved record versions without removing records added later. Downloaded whole-device/account JSON backups are separate files and do not expire automatically. Connected accounts show Connected; Reconnect appears only when sign-in needs renewal.
