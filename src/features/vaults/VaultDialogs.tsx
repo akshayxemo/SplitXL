@@ -1,6 +1,10 @@
+import { IdentityDialog } from "@/features/cloud/IdentityDialog"
+import { useLiveQuery } from "dexie-react-hooks"
+import { db } from "@/lib/db"
+import { prepareSharedSpace, inviteConnectedMember } from "@/lib/cloud/sharing"
 import { useState } from "react"
 import { ZodError } from "zod"
-import { CalendarDays, Check, X } from "lucide-react"
+import { CalendarDays, Check, X, ScanLine } from "lucide-react"
 import type { Vault, VaultEntry, VaultMember } from "@/lib/db"
 import { useAuthStore } from "@/stores/auth.store"
 import { FocusDialog } from "@/components/FocusDialog"
@@ -43,19 +47,31 @@ export function VaultForm({vault,onClose,onCreated}:{vault?:Vault;onClose:()=>vo
   </form></FocusDialog>
 }
 export function MemberForm({vaultId,member,onClose}:{vaultId:string;member?:VaultMember;onClose:()=>void}) {
-  const accountId=useAuthStore(s=>s.user!.accountId)
-  const [name,setName]=useState(member?.displayName??"")
+  const user=useAuthStore(s=>s.user)!
+  const accountId=user.accountId
+  const [lookup,setLookup]=useState(false)
+  const [name,setName]=useState(member?.displayName??""),[friendId,setFriendId]=useState("")
+  const friends=useLiveQuery(()=>db.friends.where("ownerAccountId").equals(accountId).filter(f=>!f.isArchived).toArray(),[accountId])
   const {pending,error,save}=useSave(onClose)
-  return <FocusDialog open onOpenChange={open=>{if(!open&&!pending)onClose()}} title={member?"Rename member":"Add member"}><form className="space-y-5" onSubmit={e=>{e.preventDefault();void save(()=>saveVaultMember(vaultId,accountId,name,member?.id,member?.isActive??true))}}>
+  return <FocusDialog open onOpenChange={open=>{if(!open&&!pending)onClose()}} title={member?"Rename member":"Add member"}><form className="space-y-5" onSubmit={e=>{e.preventDefault();void save(async()=>{
+      const friend = friendId ? await db.friends.get(friendId) : undefined
+      if (friend?.linkedRemoteUid) await prepareSharedSpace("savings", vaultId)
+      const previous = friend?.linkedRemoteUid ? await db.vaultMembers.where("vaultId").equals(vaultId).filter(m=>m.isActive&&m.linkedRemoteUid===friend.linkedRemoteUid).first() : undefined
+      const saved = previous ?? await saveVaultMember(vaultId,accountId,friend?.displayName??name,member?.id,member?.isActive??true,friend?{linkedFriendId:friend.id,linkedRemoteUid:friend.linkedRemoteUid}:undefined)
+      if (friend?.linkedRemoteUid && friend.publicId) await inviteConnectedMember("savings",vaultId,saved.id,friend.publicId)
+    })}}>
+    {!member&&user.mode==="cloud"&&<Button type="button" variant="outline" onClick={()=>setLookup(true)}><ScanLine/>Find account / scan QR</Button>}
+    {!member&&<div className="space-y-2"><Label htmlFor="savings-friend">Saved friend (optional)</Label><Select id="savings-friend" value={friendId} onChange={e=>{setFriendId(e.target.value);const friend=friends?.find(f=>f.id===e.target.value);setName(friend?.displayName??"")}}><option value="">Name-only member</option>{friends?.map(f=><option key={f.id} value={f.id}>{f.displayName} · {f.linkedRemoteUid?"Connected account":"Local contact"}</option>)}</Select></div>}
     <div className="space-y-2"><Label htmlFor="vault-member-name">Display name</Label><Input id="vault-member-name" value={name} onChange={e=>setName(e.target.value)} maxLength={120} required /></div>
-    <p className="text-sm text-muted-foreground">This person is tracked in this savings goal on your device. No account or contact details needed.</p>
+    <p className="text-sm text-muted-foreground">Named members need no account. Choosing a connected friend publishes this goal’s full history and sends an invitation. Access starts after acceptance.</p>
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<FormActions pending={pending} onClose={onClose}/>
-  </form></FocusDialog>
+  </form><IdentityDialog open={lookup} onClose={()=>setLookup(false)}/></FocusDialog>
 }
 export function EntryForm({vault,members,entry,type,onClose,onSaved}:{vault:Vault;members:VaultMember[];entry?:VaultEntry;type:VaultEntry["type"];onClose:()=>void;onSaved:(reached:boolean)=>void}) {
-  const accountId=useAuthStore(s=>s.user!.accountId)
+  const user=useAuthStore(s=>s.user)!
+  const accountId=user.accountId
   const [amount,setAmount]=useState(entry?(entry.amountPaise/100).toFixed(2):"")
-  const [title,setTitle]=useState(entry?.title??""),[memberId,setMember]=useState(entry?.memberId??members.find(m=>m.isCreator&&m.isActive)?.id??"")
+  const [title,setTitle]=useState(entry?.title??""),[memberId,setMember]=useState(entry?.memberId??members.find(m=>m.isActive&&m.linkedRemoteUid===user.remoteUid&&!!user.remoteUid)?.id??members.find(m=>m.isCreator&&m.isActive)?.id??"")
   const [date,setDate]=useState(entry?.transactionDateTime??new Date().toISOString()),[notes,setNotes]=useState(entry?.notes??""),[dateOpen,setDateOpen]=useState(false)
   const {pending,error,save}=useSave(onClose)
   const verb=type==="deposit"?"Add savings":"Spend savings"

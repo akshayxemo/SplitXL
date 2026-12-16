@@ -118,6 +118,8 @@ export const recordSchemas = {
     isArchived: z.boolean()
   }),
   vaultMembers: z.object({
+    linkedRemoteUid: id.optional(),
+    linkedFriendId: id.optional(),
     ...common,
     vaultId: id,
     displayName: z.string().trim().min(1).max(100),
@@ -125,6 +127,8 @@ export const recordSchemas = {
     isActive: z.boolean()
   }),
   vaultEntries: z.object({
+    createdByUid: id.optional(),
+    updatedByUid: id.optional(),
     ...common,
     vaultId: id,
     memberId: id,

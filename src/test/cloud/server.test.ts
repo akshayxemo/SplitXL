@@ -390,3 +390,73 @@ it("validates the entire savings chronology for backdated changes, deletions and
   const saved = (store.data.get(entryPath(spaceId, "vaultEntries", "deposit")) as StoredRecord).data
   expect(saved?.amountPaise).toBe(10001)
 })
+
+it("allows more than 5,000 entries while below the byte allowance", async () => {
+  await group()
+  store.data.set("usage/owner", { bytes: 10000, entries: 5000, byteLimit: 5000000, entryLimit: 5000 })
+  await push([change("transactions", "beyond-count", expense("beyond-count"))])
+  expect((store.data.get("usage/owner") as Usage).entries).toBe(5001)
+})
+
+it("notifies senders and softly removes declined split members even when the split is archived", async () => {
+  await group()
+  await social.ensure({uid:"owner",email:"owner@example.test"},"Alex")
+  const sam=await social.ensure({uid:"sam",email:"sam@example.test"},"Sam")
+  const request=await social.request("owner",sam.publicId)
+  await social.relationship("sam",request.id,"accept")
+  expect((await social.notifications("owner"))[0].message).toContain("accepted your friend request")
+  await social.collaborate("owner","group-g",true)
+  const invitation=await social.invite("owner","group-g","m1",sam.publicId)
+  await push([change("transactions","history",expense("history"))])
+  await push([change("groups","g",{id:"g",name:"Trip",createdByAccountId:"a",status:"archived",...base},1)])
+  await social.respondInvite("sam",invitation.id,false)
+  const head=store.data.get("spaces/group-g") as CloudHead
+  expect(head.members.m1.isActive).toBe(false)
+  expect((store.data.get(entryPath("group-g","transactions","history")) as StoredRecord).data?.allocatedShares).toEqual({m0:20000,m1:20000})
+  expect((await social.notifications("owner")).at(-1)?.message).toContain("declined")
+  await expect(sync.pull("sam","group-g",0,0)).rejects.toThrow("access")
+  await social.notifications("owner",true)
+  expect((await social.notifications("owner")).every(n=>n.read)).toBe(true)
+})
+
+it("shares savings by invitation, guards entry authorship and keeps full chronological validation", async () => {
+  const spaceId="savings-shared"
+  await social.ensure({uid:"owner",email:"owner@example.test"},"Alex")
+  const sam=await social.ensure({uid:"sam",email:"sam@example.test"},"Sam")
+  const request=await social.request("owner",sam.publicId)
+  await social.relationship("sam",request.id,"accept")
+  await sync.create("owner",{id:spaceId,kind:"savings",ownerAccountId:"a",entityId:"v",name:"Car"})
+  const vault={id:"v",ownerAccountId:"a",name:"Car",targetPaise:50000,isArchived:false,...base}
+  const member={id:"sam-member",vaultId:"v",displayName:"Sam",isCreator:false,isActive:true,...base}
+  const entry=(id:string,type:string,amountPaise:number,date="2026-12-02T00:00:00.000Z")=>({id,vaultId:"v",memberId:"sam-member",type,title:id,amountPaise,transactionDateTime:date,...base})
+  const submit=(uid:string,changes:CloudChange[])=>sync.push(uid,{id:crypto.randomUUID(),spaceId,epoch:1,changes})
+  await sync.push("owner",{id:"seed-saving",spaceId,epoch:1,bootstrap:true,changes:[change("vaults","v",vault),change("vaultMembers","creator",{id:"creator",vaultId:"v",displayName:"Alex",isCreator:true,isActive:true,linkedRemoteUid:"owner",...base}),change("vaultMembers",member.id,member),change("vaultEntries","funding",entry("funding","deposit",10000,now))]})
+  await sync.finish("owner",spaceId)
+  await social.collaborate("owner",spaceId,true)
+  const invitation=await social.invite("owner",spaceId,member.id,sam.publicId)
+  expect(invitation.kind).toBe("savings")
+  await expect(sync.pull("sam",spaceId,0,0)).rejects.toThrow("access")
+  await social.respondInvite("sam",invitation.id,true)
+  await submit("sam",[change("vaultEntries","by-sam",entry("by-sam","spend",1000))])
+  expect((store.data.get(entryPath(spaceId,"vaultEntries","by-sam")) as StoredRecord).data?.createdByUid).toBe("sam")
+  await expect(submit("sam",[change("vaultEntries","funding",null,1)])).rejects.toThrow("created")
+  await expect(submit("sam",[change("vaults","v",{...vault,targetPaise:1},1)])).rejects.toThrow("created")
+  await expect(submit("sam",[change("vaultEntries","early",entry("early","spend",1,"2026-11-01T00:00:00.000Z"))])).rejects.toThrow("point in time")
+  await expect(submit("sam",[change("vaultEntries","overdraw",entry("overdraw","spend",10000))])).rejects.toThrow("point in time")
+  await submit("sam",[change("vaultEntries","by-sam",{...entry("by-sam","spend",500),createdByUid:"owner"},1)])
+  expect((store.data.get(entryPath(spaceId,"vaultEntries","by-sam")) as StoredRecord).data?.createdByUid).toBe("sam")
+  await social.collaborate("owner",spaceId,false)
+  await expect(submit("sam",[change("vaultEntries","off",entry("off","deposit",100))])).rejects.toThrow("off")
+  await social.collaborate("owner",spaceId,true)
+  const record=store.data.get(entryPath(spaceId,"vaultMembers",member.id)) as StoredRecord
+  await submit("owner",[change("vaultMembers",member.id,{...record.data,isActive:false},record.version)])
+  await expect(submit("sam",[change("vaultEntries","removed",entry("removed","deposit",100))])).rejects.toThrow("access")
+  const removed=store.data.get(entryPath(spaceId,"vaultMembers",member.id)) as StoredRecord
+  await submit("owner",[change("vaultMembers",member.id,{...removed.data,isActive:true},removed.version)])
+  const renewed=await social.invite("owner",spaceId,member.id,sam.publicId)
+  expect(renewed.status).toBe("pending")
+  await submit("owner",[change("vaults","v",{...vault,isArchived:true},1)])
+  await social.respondInvite("sam",renewed.id,false)
+  expect((store.data.get(entryPath(spaceId,"vaultMembers",member.id)) as StoredRecord).data?.isActive).toBe(false)
+  expect((store.data.get(entryPath(spaceId,"vaultEntries","by-sam")) as StoredRecord).data?.amountPaise).toBe(500)
+})

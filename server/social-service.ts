@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto"
 import { z } from "zod"
-import { CloudError, type CloudHead, type StoredRecord } from "../src/lib/cloud/protocol.js"
+import { CloudError, type CloudHead, type StoredRecord, type CloudNotification } from "../src/lib/cloud/protocol.js"
 import type { CloudStore, StoreTransaction } from "./store.js"
 import { applyChanges, pairKey, readable, spacePath, entryPath } from "./sync-service.js"
 export interface VerifiedActor {
@@ -23,6 +23,7 @@ interface Relationship {
   updatedAt: string
 }
 interface Invitation {
+  kind?: "group" | "savings"
   id: string
   spaceId: string
   memberId: string
@@ -53,8 +54,24 @@ async function limited(
   if (count >= limit) throw new CloudError("rate", "Too many requests. Try again later.")
   tx.set(id, { hour: now, count: count + 1 })
 }
+async function notify(tx: StoreTransaction, uid: string, message: string, kind: CloudNotification["kind"] = "update") {
+  const previous = await tx.get<{ events?: CloudNotification[] }>(`notifications/${uid}`)
+  const now = new Date().toISOString()
+  tx.set(`notifications/${uid}`, {
+    updatedAt: now,
+    events: [...(previous?.events ?? []), { id: randomBytes(12).toString("hex"), kind, message, createdAt: now }].slice(-30)
+  })
+}
 export function socialService(store: CloudStore) {
   return {
+    async notifications(uid: string, markRead = false) {
+      return store.transaction(async tx => {
+        const document = await tx.get<{ events?: CloudNotification[] }>(`notifications/${uid}`)
+        const events = document?.events ?? []
+        if (markRead) tx.set(`notifications/${uid}`, { updatedAt: new Date().toISOString(), events: events.map(event => ({ ...event, read: true })) })
+        return markRead ? events.map(event => ({ ...event, read: true })) : events
+      })
+    },
     async ensure(actor: VerifiedActor, displayName: string) {
       return store.transaction(async (tx) => {
         const old = await tx.get<Profile>(`profiles/${actor.uid}`)
@@ -130,7 +147,7 @@ export function socialService(store: CloudStore) {
           updatedAt: new Date().toISOString()
         }
         tx.set(`relationships/${id}`, relationship)
-        tx.set(`notifications/${target.uid}`, { updatedAt: new Date().toISOString() })
+        await notify(tx, target.uid, "You have a new friend request. Review it in Friends.", "friend-request")
         return relationship
       })
     },
@@ -160,7 +177,10 @@ export function socialService(store: CloudStore) {
           tx.delete(`relationships/${id}`)
         }
         for (const peer of row.users)
-          if (peer !== uid) tx.set(`notifications/${peer}`, { updatedAt: new Date().toISOString() })
+          if (peer !== uid) {
+            const person = await tx.get<Profile>(`profiles/${uid}`)
+            await notify(tx, peer, `${person?.displayName ?? "A contact"} ${action === "accept" ? "accepted your friend request" : action === "decline" ? "declined your friend request" : action === "cancel" ? "cancelled a friend request" : "disconnected your friendship"}.`)
+          }
         return { ok: true }
       })
     },
@@ -194,8 +214,8 @@ export function socialService(store: CloudStore) {
       return store.transaction(async (tx) => {
         const head = await tx.get<CloudHead>(spacePath(spaceId))
         readable(head, uid)
-        if (head.ownerUid !== uid || head.kind !== "group" || !head.ready)
-          throw new CloudError("forbidden", "Publish your own split before enabling collaboration.")
+        if (head.ownerUid !== uid || head.kind === "personal" || !head.ready)
+          throw new CloudError("forbidden", "Publish your own split or savings goal before enabling collaboration.")
         if (head.reviewCount)
           throw new CloudError("review", "Review historical allocations before sharing this split.")
         head.collaborative = z.boolean().parse(enabled)
@@ -209,27 +229,28 @@ export function socialService(store: CloudStore) {
       return store.transaction(async (tx) => {
         const head = await tx.get<CloudHead>(spacePath(spaceId))
         readable(head, uid)
-        if (head.ownerUid !== uid || head.kind !== "group" || !head.ready || !head.collaborative)
-          throw new CloudError("forbidden", "Enable collaboration on your published split first.")
+        if (head.ownerUid !== uid || head.kind === "personal" || !head.ready || !head.collaborative)
+          throw new CloudError("forbidden", "Enable collaboration on your published split or savings goal first.")
         const target = await tx.get<{ uid: string }>(`publicIds/${publicId}`)
         const relationship = target
           ? await tx.get<Relationship>(`relationships/${pairKey(uid, target.uid)}`)
           : undefined
         if (!target || target.uid === uid || relationship?.status !== "accepted")
           throw new CloudError("forbidden", "Connect as friends before inviting this account.")
-        const member = (await tx.get<StoredRecord>(entryPath(spaceId, "groupMembers", memberId)))
+        const memberTable = head.kind === "savings" ? "vaultMembers" : "groupMembers"
+        const member = (await tx.get<StoredRecord>(entryPath(spaceId, memberTable, memberId)))
           ?.data
-        if (!member?.isActive)
+        if (!member?.isActive || member.isCreator || member.linkedRemoteUid === head.ownerUid)
           throw new CloudError(
             "invalid",
             "Choose an existing active member to link. Their historical shares will be preserved."
           )
         if (member.linkedRemoteUid && member.linkedRemoteUid !== target.uid)
           throw new CloudError("invalid", "This member is already linked to another account.")
-        const stored = await tx.get<StoredRecord>(entryPath(spaceId, "groupMembers", memberId))
+        const stored = await tx.get<StoredRecord>(entryPath(spaceId, memberTable, memberId))
         const id = `${spaceId}:${head.epoch}:${target.uid}`
         const previous = await tx.get<Invitation>(`invitations/${id}`)
-        if (previous?.status === "accepted") return previous
+        if (previous?.status === "accepted" && head.readers.includes(target.uid)) return previous
         await applyChanges(
           tx,
           head,
@@ -239,7 +260,7 @@ export function socialService(store: CloudStore) {
             epoch: head.epoch,
             changes: [
               {
-                table: "groupMembers",
+                table: memberTable,
                 id: memberId,
                 baseVersion: stored!.version,
                 data: { ...member, linkedRemoteUid: target.uid }
@@ -253,13 +274,14 @@ export function socialService(store: CloudStore) {
           id,
           spaceId,
           memberId,
+          kind: head.kind as "group" | "savings",
           name: head.name,
           from: inviter?.displayName ?? "Split owner",
           toUid: target.uid,
           status: "pending"
         }
         tx.set(`invitations/${id}`, invitation)
-        tx.set(`notifications/${target.uid}`, { updatedAt: new Date().toISOString() })
+        await notify(tx, target.uid, `${invitation.from} invited you to ${invitation.kind === "savings" ? "savings goal" : "split"} “${head.name}”. Review it in Friends.`, "invitation")
         return invitation
       })
     },
@@ -288,6 +310,16 @@ export function socialService(store: CloudStore) {
           head.revision++
           tx.set(spacePath(head.id), head)
         }
+        if (!accept) {
+          const table = head.kind === "savings" ? "vaultMembers" : "groupMembers"
+          const stored = await tx.get<StoredRecord>(entryPath(head.id, table, invitation.memberId))
+          if (stored?.data) await applyChanges(tx, head, {
+            id: `decline-${randomBytes(12).toString("hex")}`, spaceId: head.id, epoch: head.epoch,
+            changes: [{ table, id: invitation.memberId, baseVersion: stored.version, data: { ...stored.data, isActive: false, updatedAt: new Date().toISOString() } }]
+          }, head.ownerUid, invitation.memberId)
+        }
+        const person = await tx.get<Profile>(`profiles/${uid}`)
+        await notify(tx, head.ownerUid, `${person?.displayName ?? "A member"} ${accept ? "accepted" : "declined"} the invitation to “${head.name}”.${accept ? "" : " Their member slot was removed; historical entries remain."}`)
         return { ok: true }
       })
     },
