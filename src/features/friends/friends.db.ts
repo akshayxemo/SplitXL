@@ -1,3 +1,4 @@
+import { getCloudActor } from "@/lib/cloud/context"
 import { db, type Friend } from "@/lib/db"
 import { validateContact } from "@/features/accounts/accounts.db"
 
@@ -71,8 +72,16 @@ export async function archiveFriend(id: string): Promise<void> {
 }
 
 export async function deleteFriend(id: string): Promise<void> {
+  const friend = await db.friends.get(id)
+  if (friend?.linkedRemoteUid) {
+    if (getCloudActor()?.accountId !== friend.ownerAccountId) throw new Error("Reconnect your cloud account to disconnect this friend before deleting the contact.")
+    const connection = await db.friendConnections.where("accountId").equals(friend.ownerAccountId).filter(c=>c.peerUid===friend.linkedRemoteUid&&c.status==="accepted").first()
+    if (connection) await (await import("@/lib/cloud/social")).respondFriend(connection,"unfriend")
+  }
   const members = await db.groupMembers.filter((m) => m.linkedFriendId === id).toArray()
-  await db.transaction("rw", db.friends, db.groupMembers, async () => {
+  await db.transaction("rw", db.friends, db.groupMembers, db.vaultMembers, async () => {
+    const savingsMembers=await db.vaultMembers.filter(m=>m.linkedFriendId===id).toArray()
+    for(const member of savingsMembers)await db.vaultMembers.update(member.id,{linkedFriendId:undefined})
     for (const member of members) {
       await db.groupMembers.update(member.id, { linkedFriendId: undefined })
     }

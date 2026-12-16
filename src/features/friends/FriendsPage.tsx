@@ -1,3 +1,4 @@
+import { Pagination } from "@/components/Pagination"
 import { FriendAccountAction, FriendsCloudPanel } from "@/features/cloud/FriendsCloudPanel"
 import { Archive as ActionArchive, ArchiveRestore as ActionArchiveRestore, Save as ActionSave, UserPlus as ActionUserPlus, X as ActionX } from "lucide-react"
 import { useState } from "react"
@@ -34,6 +35,7 @@ interface EditState {
 export function FriendsPage() {
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
+  const [page,setPage]=useState(0)
   const [showArchived, setShowArchived] = useState(false)
 
   const [showAdd, setShowAdd] = useState(false)
@@ -57,6 +59,8 @@ export function FriendsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null)
 
   const friends = useLiveQuery(() => getFriends(accountId, showArchived), [accountId, showArchived])
+
+  const currentPage=Math.min(page,Math.max(0,Math.ceil((friends?.length??0)/10)-1))
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault()
@@ -148,7 +152,7 @@ export function FriendsPage() {
       </FocusDialog>
 
       <div className="space-y-2">
-        {(friends ?? []).map((friend) => (
+        {(friends ?? []).slice(currentPage*10,currentPage*10+10).map((friend) => (
           <div key={friend.id} className="space-y-0">
             <Card size="sm">
               <CardContent className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-4">
@@ -252,11 +256,12 @@ export function FriendsPage() {
         ))}
       </div>
 
+      <Pagination page={currentPage} total={friends?.length??0} size={10} onChange={setPage} label="friends"/>
       <ConfirmationModal
         open={!!deleteId}
         onOpenChange={(open) => !open && setDeleteId(null)}
         title="Delete friend?"
-        description="This friend will be permanently removed. Linked group members will be unlinked."
+        description="This contact will be removed and any connected friendship disconnected. Historical split and savings members and entries stay in place."
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={async () => {

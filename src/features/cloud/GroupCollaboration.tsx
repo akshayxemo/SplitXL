@@ -5,7 +5,7 @@ import { Link } from "react-router-dom"
 import { FocusDialog } from "@/components/FocusDialog"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
-import { db, type Group, type GroupMember } from "@/lib/db"
+import { db, type Group, type GroupMember, type Vault, type VaultMember } from "@/lib/db"
 import { useAuthStore } from "@/stores/auth.store"
 import { beginMigration, migrationChoices } from "@/lib/cloud/migration"
 import { synchronize } from "@/lib/cloud/sync"
@@ -14,7 +14,10 @@ import type { CloudHead } from "@/lib/cloud/protocol"
 import { SpaceSyncBadge } from "./SyncStatus"
 import { IdentityDialog } from "./IdentityDialog"
 
-export function GroupCollaboration({ group, members }: { group: Group; members: GroupMember[] }) {
+export function GroupCollaboration({ group, members, savings = false }: { group: Group | Vault; members: (GroupMember | VaultMember)[]; savings?: boolean }) {
+  const label = savings ? "savings goal" : "split"
+  const active = "status" in group ? group.status === "active" : !group.isArchived
+  const ownerAccountId = "createdByAccountId" in group ? group.createdByAccountId : group.ownerAccountId
   const user = useAuthStore((s) => s.user)!,
     [open, setOpen] = useState(false),
     [lookup, setLookup] = useState(false),
@@ -41,7 +44,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
         .toArray(),
     [user.accountId]
   )
-  const owner = space?.role === "owner" || (!space && group.createdByAccountId === user.accountId)
+  const owner = space?.role === "owner" || (!space && ownerAccountId === user.accountId)
   async function run(action: () => Promise<unknown>, success?: string) {
     setBusy(true)
     setError("")
@@ -68,12 +71,12 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
         <Settings2 />
         Sharing
       </Button>
-      <FocusDialog open={open} onOpenChange={setOpen} title="Split sharing">
+      <FocusDialog open={open} onOpenChange={setOpen} title={savings ? "Savings goal sharing" : "Split sharing"}>
         <div className="space-y-4">
           {user.mode !== "cloud" ? (
             <>
               <p className="text-sm text-muted-foreground">
-                This is a device-only split. Named members and all offline features remain
+                This is a device-only {label}. Named members and all offline features remain
                 available. Set up an account to share it with registered users.
               </p>
               <Button render={<Link to="/settings#account-sync" />}>
@@ -84,7 +87,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
           ) : !space?.enabled ? (
             <>
               <p className="text-sm text-muted-foreground">
-                Upload this split privately before inviting anyone. All existing member IDs, saved
+                Upload this {label} privately before inviting anyone. All existing member IDs, saved
                 shares and payment history are preserved.
               </p>
               {owner && (
@@ -93,7 +96,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
                   onClick={() =>
                     run(async () => {
                       const choice = (await migrationChoices(user.accountId)).find(
-                        (c) => c.kind === "group" && c.entityId === group.id
+                        (c) => c.kind === (savings ? "savings" : "group") && c.entityId === group.id
                       )
                       if (!choice) throw new Error("Only the split owner can publish this split.")
                       await beginMigration(user.accountId, [choice])
@@ -101,7 +104,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
                   }
                 >
                   <CloudUpload />
-                  Enable cloud sync for this split
+                  Enable cloud sync for this {label}
                 </Button>
               )}
             </>
@@ -109,8 +112,8 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
             <>
               <p className="text-sm text-muted-foreground">
                 {owner
-                  ? "You own this split. Participants can add entries and correct only their own entries. You manage membership and final settlement."
-                  : "The owner manages membership and final settlement. While collaboration is on, you can add entries and correct those you created."}
+                  ? `You own this ${label}. Participants can add entries and correct only their own entries. You manage membership and settings.`
+                  : "The owner manages membership and settings. While collaboration is on, you can add entries and correct those you created."}
               </p>
               {space.error && (
                 <p className="text-sm text-amber-800 dark:text-amber-200">{space.error}</p>
@@ -120,7 +123,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
                   Participant editing
                   <Select
                     value={space.collaborative ? "on" : "off"}
-                    disabled={busy || group.status !== "active"}
+                    disabled={busy || !active}
                     onChange={(e) => {
                       const enabled = e.target.value === "on"
                       void run(async () => {
@@ -142,12 +145,12 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
                   </span>
                 </label>
               )}
-              {owner && space.collaborative && group.status === "active" && (
+              {owner && space.collaborative && active && (
                 <div className="space-y-3 rounded-xl border p-4">
                   <p className="text-sm font-semibold">Invite an accepted friend</p>
                   <p className="text-xs text-muted-foreground">
                     Link their existing member slot to preserve its history. They must accept a
-                    separate invitation before seeing this split.
+                    separate invitation before seeing this {label}.
                   </p>
                   <label className="block space-y-2 text-sm">
                     Existing member
@@ -193,7 +196,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
                       }
                     >
                       <UserPlus />
-                      Send split invitation
+                      Send invitation
                     </Button>
                     <Button variant="outline" onClick={() => setLookup(true)}>
                       <ScanLine />
@@ -208,7 +211,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
                 onClick={() => run(synchronize, "Sync checked.")}
               >
                 <RefreshCw />
-                Refresh this split
+                Refresh {label}
               </Button>
             </>
           )}
@@ -228,7 +231,7 @@ export function GroupCollaboration({ group, members }: { group: Group; members: 
     </div>
   )
 }
-export function MemberAccountBadge({ member }: { member: GroupMember }) {
+export function MemberAccountBadge({ member }: { member: { linkedRemoteUid?: string } }) {
   return (
     <span
       className={`ml-2 inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${member.linkedRemoteUid ? "border-emerald-500/30 text-emerald-800 dark:text-emerald-200" : "text-muted-foreground"}`}

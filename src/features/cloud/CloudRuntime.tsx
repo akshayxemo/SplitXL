@@ -4,7 +4,7 @@ import { useAuthStore } from "@/stores/auth.store"
 import { db } from "@/lib/db"
 import { synchronize, notifiedHeads } from "@/lib/cloud/sync"
 import { firebaseConfigured } from "@/lib/cloud/firebase"
-import { refreshConnections, listInvitations } from "@/lib/cloud/social"
+import { refreshConnections, listInvitations, refreshNotifications } from "@/lib/cloud/social"
 
 export function CloudRuntime() {
   const user = useAuthStore((s) => s.user)
@@ -87,12 +87,12 @@ export function CloudRuntime() {
       stopInbox = onSnapshot(
         doc(cloudDatabase(), "notifications", user.remoteUid!),
         () => {
-          void Promise.all([refreshConnections(), listInvitations()]).catch(() => {})
+          void Promise.all([refreshConnections(), listInvitations(), refreshNotifications()]).catch(() => {})
         },
         () => {}
       )
       run()
-      void Promise.all([refreshConnections(), listInvitations()]).catch(() => {})
+      void Promise.all([refreshConnections(), listInvitations(), refreshNotifications()]).catch(() => {})
     })().catch(() => {})
     return () => {
       closed = true

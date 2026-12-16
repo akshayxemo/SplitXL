@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import QRCode from "qrcode"
-import { Camera, Copy, Search, Send, StopCircle } from "lucide-react"
+import { Camera, Copy, Search, Send, StopCircle, ImagePlus } from "lucide-react"
 import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser"
 import { FocusDialog } from "@/components/FocusDialog"
 import { Button } from "@/components/ui/button"
@@ -93,43 +93,55 @@ function IdentityDialogContent({
   useEffect(() => {
     if (!open || !scanning || !video.current) return
     let cancelled = false
-    const timeout = setTimeout(() => {
-      if (!controls.current && !cancelled) {
-        setError(
-          "Camera unavailable. Enter the account ID below or try again after allowing camera access."
-        )
-        setScanning(false)
-      }
-    }, 15000)
+    let stream: MediaStream | undefined
     const reader = new BrowserQRCodeReader()
-    void reader
-      .decodeFromVideoDevice(undefined, video.current, (result) => {
-        if (result && !cancelled) {
-          try {
-            const id = parseProfileCode(result.getText(), location.origin)
-            setValue(id)
-            setProfile(null)
-            setScanning(false)
-          } catch {
-            setError("This is not a SplitXL profile QR.")
-          }
-        }
-      })
-      .then((control) => {
-        if (cancelled) control.stop()
-        else controls.current = control
-      })
-      .catch(() => {
-        setError("Camera unavailable. Allow camera access or enter the account ID below.")
+    const read = (text: string) => {
+      if (cancelled) return
+      try {
+        setValue(parseProfileCode(text, location.origin))
+        setProfile(null)
+        setSent(false)
+        setError("")
         setScanning(false)
-      })
+      } catch { setError("This is not a SplitXL profile QR.") }
+    }
+    void (async () => {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
+        throw new Error("Camera access needs HTTPS and a supported browser. Use a QR image or account ID instead.")
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } } })
+      if (cancelled) { stream.getTracks().forEach(track => track.stop()); return }
+      const control = await reader.decodeFromStream(stream, video.current!, result => { if (result) read(result.getText()) })
+      if (cancelled) control.stop()
+      else controls.current = control
+    })().catch(error => {
+      if (cancelled) return
+      const name = error instanceof Error ? error.name : ""
+      setError(name === "NotAllowedError" || name === "SecurityError"
+        ? "Camera blocked. In Chrome, open this site's settings → Camera → Allow, then reload. For an installed app, open its site in Chrome to update the permission. You can also upload a QR image or enter an account ID."
+        : name === "NotReadableError" ? "The camera is busy. Close other camera apps and try again, or upload a QR image."
+        : name === "NotFoundError" ? "No camera found. Upload a QR image or enter an account ID."
+        : error instanceof Error ? error.message : "Could not start the camera. Use a QR image or account ID.")
+      setScanning(false)
+    })
     return () => {
       cancelled = true
-      clearTimeout(timeout)
       controls.current?.stop()
       controls.current = null
+      stream?.getTracks().forEach(track => track.stop())
     }
   }, [open, scanning])
+  async function readImage(file: File) {
+    const url = URL.createObjectURL(file)
+    setScanning(false)
+    setError("")
+    try {
+      const result = await new BrowserQRCodeReader().decodeFromImageUrl(url)
+      setValue(parseProfileCode(result.getText(), location.origin))
+      setProfile(null)
+      setSent(false)
+    } catch { setError("No SplitXL QR found in that image. Try a clearer image or enter the account ID.") }
+    finally { URL.revokeObjectURL(url) }
+  }
   async function find() {
     setBusy(true)
     setError("")
@@ -164,18 +176,23 @@ function IdentityDialogContent({
           Use an exact verified email, account ID or profile QR. Confirm the person before sending a
           request.
         </p>
-        <Button type="button" variant="outline" onClick={() => setScanning(!scanning)}>
+        <Button type="button" variant="outline" onClick={() => { setError(""); setScanning(!scanning) }}>
           {scanning ? <StopCircle /> : <Camera />}
           {scanning ? "Stop camera" : "Scan QR"}
         </Button>
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold">
+          <ImagePlus className="size-4" /> Upload QR image
+          <input className="sr-only" type="file" accept="image/*" onChange={event => {
+            const file = event.target.files?.[0]
+            if (file) void readImage(file)
+            event.target.value = ""
+          }} />
+        </label>
         {scanning && (
           <video
             ref={video}
             className="aspect-video max-h-64 w-full rounded-2xl bg-black object-cover"
-            onError={() => {
-              setError("Camera unavailable. Enter the account ID below.")
-              setScanning(false)
-            }}
+            autoPlay
             muted
             playsInline
             aria-label="QR scanner camera"

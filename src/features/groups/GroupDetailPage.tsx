@@ -1,3 +1,4 @@
+import { prepareSharedSpace, inviteConnectedMember } from "@/lib/cloud/sharing"
 import { GroupCollaboration, MemberAccountBadge } from "@/features/cloud/GroupCollaboration"
 import { IdentityDialog } from "@/features/cloud/IdentityDialog"
 import { ScanLine } from "lucide-react"
@@ -50,6 +51,7 @@ export function GroupDetailPage() {
   const { id: groupId } = useParams<{ id: string }>()
   const user = useAuthStore((s) => s.user)!
   const accountId = getAccountId(user)
+  const [addingMember,setAddingMember]=useState(false)
   const [tab, setTab] = useState<"expenses" | "members" | "settlements" | "analytics">("expenses")
   const [showPaymentForm, setShowPaymentForm] = useState(false)
   const [editingRepayment, setEditingRepayment] = useState<Transaction | null>(null)
@@ -184,11 +186,17 @@ export function GroupDetailPage() {
 
   async function handleAddMember(e: React.FormEvent) {
     e.preventDefault()
+    if (addingMember) return
+    setAddingMember(true)
     setError(null)
     try {
       if (memberMode === "friend") {
         if (!selectedFriendId) throw new Error("Select a friend.")
-        await addGroupMemberFromFriend({ groupId: groupId!, friendId: selectedFriendId })
+        const friend = await db.friends.get(selectedFriendId)
+        if (friend?.linkedRemoteUid) await prepareSharedSpace("group", groupId!)
+        const previous = friend?.linkedRemoteUid ? await db.groupMembers.where("groupId").equals(groupId!).filter(m => m.isActive && m.linkedRemoteUid === friend.linkedRemoteUid).first() : undefined
+        const member = previous ?? await addGroupMemberFromFriend({ groupId: groupId!, friendId: selectedFriendId })
+        if (friend?.linkedRemoteUid && friend.publicId) await inviteConnectedMember("group", groupId!, member.id, friend.publicId)
       } else {
         await addGroupMember({
           groupId: groupId!,
@@ -206,7 +214,7 @@ export function GroupDetailPage() {
       setShowMemberForm(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add member.")
-    }
+    } finally { setAddingMember(false) }
   }
 
   return (
@@ -461,7 +469,7 @@ export function GroupDetailPage() {
             {!locked && group.status !== "archived" && !participant && <Button onClick={() => { setError(null); setShowMemberForm(true) }}><ActionUserPlus /> Add person</Button>}
           </div>
           <FocusDialog open={showMemberForm} onOpenChange={setShowMemberForm} title="Add a person">
-                <form onSubmit={handleAddMember} className="space-y-3">
+                <form onSubmit={handleAddMember} className="space-y-3"><p className="text-xs text-muted-foreground">A connected friend triggers cloud sharing and an invitation to this split’s full history. They must accept before accessing it. Named members stay offline.</p>
                   {user.mode==="cloud"&&<Button type="button" variant="outline" onClick={()=>setShowAccountLookup(true)}><ScanLine />Find account / scan QR</Button>}
                   <div className="flex flex-wrap gap-2">
                     {(["friend", "new", "save_friend"] as const).map((mode) => (
@@ -513,7 +521,7 @@ export function GroupDetailPage() {
                     </>
                   )}
                   {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-                  <Button type="submit"><ActionUserPlus /> Add person</Button>
+                  <Button type="submit" disabled={addingMember}><ActionUserPlus />{addingMember?"Adding…":"Add person"}</Button>
                 </form>
           </FocusDialog>
           {activeMembers.map((m) => {
