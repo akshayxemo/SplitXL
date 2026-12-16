@@ -93,7 +93,7 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 
 - Shared savings reuse the existing sync-space and invitation protocol. Participants may mutate only their own `vaultEntries`; target/settings and membership remain owner-only. Preserve full chronological validation for every candidate savings ledger. Do not enqueue a participant update to the owner’s vault root as a side effect of an entry.
 - Friend reconciliation must create a selectable contact for accepted requests on either device, without duplicate contacts on concurrent refreshes or recurring no-op writes. Preserve explicitly linked contact IDs and notes; do not merge by name/email.
-- Notification events are bounded to 30 in each user’s existing server-owned notification document. Cache them in account bindings, never in exported backups. Count incoming requests/invitations once; response updates count separately. Keep guest mode cloud-free.
+- Notification events are bounded to 15 in each user’s existing server-owned notification document. Cache them in account bindings, never in exported backups. Count incoming requests/invitations once; response updates count separately. Keep guest mode cloud-free.
 - Invitation decline is a narrowly authorized server soft removal, allowed even after archiving/settlement without unlocking financial editing. Existing member links and financial entries stay historical. Reinviting a removed participant requires fresh consent.
 - Only the 5,000,000-byte logical owner allowance blocks uploads. Entry counts are informational. Old usage documents may contain a legacy entry limit; never enforce it. Provider quotas remain separate.
 
@@ -104,3 +104,6 @@ Install dependencies only when needed. `npm run build` type-checks and creates t
 - The direct split sync action selects only that owned split for private upload and does not enable collaboration/invite friends. Preserve existing explicit sharing consent.
 
 - After server cloud removal succeeds, atomically detach local sync metadata (outbox, revisions, migration checkpoint) before physical purge. Retain a disabled space tombstone to reject stale downloads. `cleanupPending` exposes resumable physical cleanup; disabled completed spaces are hidden from selected-space UI. Never delete device ledger data in metadata cleanup. Batch/final migration writes must recheck the checkpoint and enabled state atomically so cancelled uploads cannot resurrect it.
+
+- Keep `/notifications` as the full-page invitation/response surface. Retain at most 15 update messages, and never turn trimming into implicit invitation consent. Re-invites must reuse historical member IDs. Cloud deletion purges the remote root too; upload generations prevent stale operations from reaching a recreated cloud space.
+- Before cloud downloads, capture changes marked `offlineReleasePaused` by the offline stable build. Never silently discard edits made during rollback. Tags and deployment steps are in `docs/releases-and-rollback.md`; the offline release is independently based on the pre-hybrid main history, while hybrid fixes stay on the feature branch.
